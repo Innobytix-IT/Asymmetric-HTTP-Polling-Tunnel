@@ -1,8 +1,8 @@
 # AHPT/1 — Asymmetrischer HTTP-Polling-Tunnel, Fassung 1
 
-**Status:** Freigabefassung. Eine Implementierung produktiv (`InnoBytix-IT/Ilija-OS`, Komponente `vendor/ahpt`); eine zweite Implementierung in Arbeit (siehe `GO-AGENT-PLAN.md`).
-**Dokumentfassung:** 1.0.
-**Freigabedatum:** 29.12.2026.
+**Status:** Freigabefassung. Eine Implementierung produktiv (`Innobytix-IT/Ilija-OS`, Komponente `vendor/ahpt`); eine zweite Implementierung in Arbeit (siehe `GO-AGENT-PLAN.md`).
+**Dokumentfassung:** 1.0.1.
+**Freigabedatum:** 29.12.2026 (1.0); 29.12.2026 (1.0.1, nur redaktionell).
 **Autor:** Manuel Person, InnoBytix-IT. Kontakt über das Projekt-Repository.
 **Lizenz dieses Dokuments:** CC BY 4.0. Implementierungen dürfen jede Lizenz wählen; als "AHPT/1-konform" dürfen sie sich bezeichnen, wenn sie diese Spezifikation vollständig erfüllen (§12).
 **Vorarbeiten:** OWLP (Eulennetzwerk, 2024–2026) im selben Hause.
@@ -527,7 +527,7 @@ Eine Implementierung ist **AHPT/1-konform**, wenn sie alle **MUSS**-Vorschriften
 - Prüft als Vermittler bei `action=antwort` die Stück-Konsistenz (§6.6).
 - Prüft als Besucher Dateinamens-Syntax, Umschlag-Felder und Byte-Länge jedes Stücks (§4.5 Punkt 3).
 
-Eine Referenz-Testsuite liegt im Repository `InnoBytix-IT/Asymmetric-HTTP-Polling-Tunnel` unter `kern/tests/`. Zwei unabhängige Implementierungen, die diese Suite bestehen, demonstrieren Protokoll-Konformität.
+Eine Referenz-Testsuite liegt im Repository `Innobytix-IT/Asymmetric-HTTP-Polling-Tunnel` unter `kern/tests/`. Zwei unabhängige Implementierungen, die diese Suite bestehen, demonstrieren Protokoll-Konformität.
 
 ## 13. Vorarbeiten und Abgrenzung
 
@@ -543,6 +543,7 @@ Siehe `ABGRENZUNG.md` für den Vergleich mit VPN-Tunneln, Reverse-Proxy-Diensten
 | 1.0-E4   | 29.12.2026  | Manuel Person         | Widerspruch `MAX_INHALT_UNGESTUECKELT > MAX_ANTWORT` behoben: `MAX_ANTWORT` auf 48 KiB angehoben (§8); Byte-Längen-Semantik für `MAX_INHALT_UNGESTUECKELT` explizit (UTF-8 bei text, Base64-Zeichenlänge bei base64) (§4.4, §8); `action=stueck`-Idempotenz bei (marke, teil)-Duplikat (§6.6); `stuecke`-Sortierung aufsteigend und lückenlos vorgeschrieben (§4.4.1); Loopback-Ausnahme gilt explizit für alle Beteiligten (§6.1); Nutzlast-Vorwärtskompat erweitert auf §4.4 (§4.1); `Innobytix-IT` in §12 auf `InnoBytix-IT` vereinheitlicht; neue Invariante für Umschlag-Puffer (§8). |
 | 1.0-E5   | 29.12.2026  | Manuel Person         | Freeze-Kandidat. Zusätzliche Stückelungs-Pflicht bei serialisiertem JSON-Overhead > `MAX_ANTWORT` (§4.4); `teile >= 2`-Pflicht bei `action=stueck` (§6.6); Footer-Versionsstempel korrigiert. |
 | **1.0**  | **29.12.2026** | **Manuel Person** | **Freigabefassung.** Inhaltlich identisch zu 1.0-E5 nach zweiter externer Gegenprüfung (Google Gemini, drei Durchgänge, keine offenen Blocker). Status von "Vorschlag" auf "Freigabefassung" gesetzt. |
+| 1.0.1    | 29.12.2026  | Manuel Person         | Redaktioneller Fix: GitHub-Pfad-Schreibweise auf `Innobytix-IT` (klein-b) vereinheitlicht in Status-Zeile und §12. Der Markenname **InnoBytix-IT** (groß-B) bleibt im Fließtext. Keine inhaltliche Änderung am Protokoll. |
 
 Ältere Protokoll-Dokumente im Repository bleiben als Entwicklungshistorie erhalten; diese Spezifikation tritt als normative Fassung an ihre Stelle.
 
@@ -646,4 +647,4 @@ Siehe `ABGRENZUNG.md` für den Vergleich mit VPN-Tunneln, Reverse-Proxy-Diensten
 
 ---
 
-*Ende AHPT/1-Spezifikation, Fassung 1.0 vom 29.12.2026.*
+*Ende AHPT/1-Spezifikation, Fassung 1.0.1 (redaktioneller Fix von 1.0) vom 29.12.2026.*

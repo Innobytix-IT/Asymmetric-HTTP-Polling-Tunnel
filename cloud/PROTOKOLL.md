@@ -1,3 +1,10 @@
+> **Hinweis.** Diese Datei ist Entwicklungshistorie aus September 2026
+> und dient der Nachvollziehbarkeit der Design-Entscheidungen.
+> Verbindliche Fassung des Protokolls ist [`AHPT-1-Spec.md`](../AHPT-1-Spec.md)
+> (v1.0.1 vom 29.12.2026).
+
+---
+
 # AHPT/1 — Protokollvertrag
 
 Sprachneutral. Wer einen Agenten in Go, Rust oder C schreibt, braucht dieses

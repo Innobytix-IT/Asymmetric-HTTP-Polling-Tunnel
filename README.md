@@ -21,6 +21,19 @@ Ausführen (PHP-Aufrufe) ist scharf gedeckelt. Die Herleitung dazu steht in
 Idee, Namensgebung und Referenzumsetzung: Manuel Person, InnoBytix-IT.
 Wie es dazu kam: [`GESCHICHTE.md`](GESCHICHTE.md).
 
+## Protokoll
+
+Die normative Fassung des AHPT/1-Protokolls ist
+**[`AHPT-1-Spec.md`](AHPT-1-Spec.md)** (Freigabefassung 1.0.1 vom
+29.12.2026, extern gegengeprüft). Der Vergleich mit anderen Lösungen
+(Nextcloud, ngrok, WireGuard, Tailscale, WebDAV u. a.) steht in
+**[`ABGRENZUNG.md`](ABGRENZUNG.md)**.
+
+Die Ordner [`kern/`](kern/), [`cloud/`](cloud/) und
+[`cloud3000/`](cloud3000/) enthalten Referenz-Implementierungen und
+Aufsätze; sie folgen dieser Spec. Die älteren `PROTOKOLL.md`-Dateien in
+diesen Ordnern bleiben als Entwicklungshistorie erhalten.
+
 ---
 
 ## Aufbau dieses Repositoriums
@@ -48,9 +61,12 @@ Kopie, die sich unabhängig weiterentwickeln darf.
 
 ## Womit anfangen
 
-- **Nachbauen oder verstehen, wie das Protokoll grundsätzlich funktioniert:**
+- **Das Protokoll in seiner verbindlichen Fassung:**
+  [`AHPT-1-Spec.md`](AHPT-1-Spec.md). Darauf aufbauend die
+  [`ABGRENZUNG.md`](ABGRENZUNG.md) für den Vergleich mit anderen Lösungen.
+- **Nachbauen oder die Design-Geschichte nachvollziehen:**
   [`kern/README.md`](kern/README.md), dann `kern/ARCHITEKTUR.md` und
-  `kern/PROTOKOLL.md`.
+  `kern/PROTOKOLL.md` (letzteres ist Historie; verbindlich ist die Spec oben).
 - **Eigene Dateien unterwegs erreichbar machen, verschlüsselt:**
   [`cloud/README.md`](cloud/README.md).
 - **Ohne PHP-Webspace auskommen — oder den Ausfall eines Vermittlers
@@ -77,3 +93,11 @@ Client sind ausdrücklich eingeschlossen, der Übertragungsweg ebenso.
 Wer eine geänderte Fassung über ein Netzwerk anbietet, muss den
 Quelltext auch dieser geänderten Fassung offenlegen — das gilt gerade für
 einen Vermittlungsdienst wie diesen ausdrücklich.
+
+**Ausnahme für die Protokoll-Dokumente:** Die Spezifikation
+[`AHPT-1-Spec.md`](AHPT-1-Spec.md) und das Vergleichsdokument
+[`ABGRENZUNG.md`](ABGRENZUNG.md) stehen unter **CC BY 4.0**. Das ermöglicht
+unabhängigen Implementierungen eine eigene Lizenzwahl, ohne dass das
+Protokoll selbst dadurch in eine fremde Lizenz gezogen würde. Der
+gesamte Code (Server, Client, Vermittler, Portal, Android-App) bleibt
+unverändert AGPL-3.0-or-later.
