@@ -239,3 +239,101 @@ beides bislang eigene Vorhaben, noch ohne veröffentlichten Quelltext.
 Damit steht ein getestetes, dokumentiertes Protokoll bereit, das genau
 das leistet, wofür es gebaut wurde: einen Heimserver hinter DS-Lite und
 CGNAT erreichbar machen, ohne Portfreigabe, DynDNS oder gemieteten Server.
+
+---
+
+## 6. Verwandte und frühere Arbeiten
+
+*Ergänzt am 30.12.2026.*
+
+Ehrlichkeit über den Stand der Technik gehört zu einem seriösen Protokoll.
+Die Grundidee *„Agent baut ausgehende Verbindung auf, Rendezvous liegt
+bei einem Dritten"* ist alt und existiert in zahlreichen Ausprägungen seit
+mindestens Mitte der 1990er Jahre. Die folgenden Vorarbeiten sind dem
+Autor bekannt und werden hier namentlich genannt, damit niemand den
+irrtümlichen Eindruck gewinnt, AHPT sei die Erfindung des Grundprinzips.
+
+**Outbound-only als Firewall-Umgehung:**
+
+* **SSH Reverse Tunnel (`ssh -R`)** — seit SSH-1 Mitte der 1990er Jahre.
+  Der Client baut eine ausgehende Verbindung zu einem SSH-Server auf;
+  dieser kann durch den geöffneten Kanal eingehende Verbindungen
+  zurückreichen. Unterscheidet sich von AHPT darin, dass die
+  Gegenstelle einen SSH-Server mit öffentlicher IP betreibt.
+* **GoToMyPC (2001), LogMeIn (2003)** — kommerzielle
+  Remote-Desktop-Lösungen, die genau deshalb entstanden, weil
+  Firmen-Firewalls eingehende Verbindungen blockierten.
+  Verwendeten HTTP-Polling über spezialisierte Anbieter-Infrastruktur.
+* **Hamachi (2004), Tailscale, ZeroTier** — Mesh-VPNs mit
+  Hole-Punching und Anbieter-gehostetem Control-Plane plus
+  Relay-Fallback.
+* **ngrok (2012), Cloudflare Tunnel (2018)** — aktuelle
+  Ausprägungen desselben Musters, mit spezialisiertem
+  Tunnel-Anbieter als notwendigem Infrastrukturdienst.
+
+**HTTP-Polling als Transport für asynchrone Nachrichten:**
+
+* **Comet / Reverse AJAX (~2000)** — Browser hält eine HTTP-Anfrage
+  offen oder pollt wiederholt, damit der Server pushen kann.
+* **BOSH — *Bidirectional-streams Over Synchronous HTTP*** (XMPP
+  Extension Protocol XEP-0124, 2002–2005) — vollständige
+  XMPP-Sitzungen über HTTP-Long-Polling. Konzeptionell AHPT sehr nahe;
+  wird seit über zwei Jahrzehnten in Jabber-Clients eingesetzt.
+* **Bayeux Protocol (Dojo Foundation, 2007)** — formalisiertes
+  Comet-Protokoll.
+
+**Rendezvous über geteilten Speicher:**
+
+* **IMAP/SMTP-Tunneling** — Nutzung von E-Mail-Postfächern als
+  Nachrichtenablage für asynchrone Kommunikation, in Nischenprojekten
+  seit den späten 1990er Jahren bekannt.
+* **Dead-Drop-Filesystems** — das Konzept geteilter
+  Ablageorte zwischen zwei Parteien, die nicht direkt kommunizieren,
+  ist uralt (ursprünglich nachrichtendienstliche Praxis) und wurde in
+  der IT in vielen informellen Varianten umgesetzt.
+
+**Was AHPT innerhalb dieser Familie beiträgt:**
+
+AHPT ist keine Erfindung des Grundmusters, sondern eine spezifische
+Ausprägung, die sich von den oben genannten Vorarbeiten in **einer
+Kombination von Eigenschaften** unterscheidet, die soweit dem Autor
+bekannt vor September 2026 so nicht formal spezifiziert war:
+
+1. **Beidseitig outbound.** Sowohl der Agent als auch der Besucher
+   bauen ausschließlich ausgehende Verbindungen auf. SSH-Reverse-Tunnel
+   und ngrok sind einseitig outbound; die Gegenseite lauscht.
+2. **Inhaltsblinder, zustandsloser Vermittler ohne spezialisierte
+   Software.** BOSH braucht einen BOSH-fähigen XMPP-Server; ngrok
+   braucht ngrok-Server-Software; GoToMyPC braucht
+   Anbieter-Infrastruktur. AHPT verlangt ausschließlich das, was jeder
+   gewöhnliche Webspace mit PHP und statischer Dateiauslieferung bietet.
+3. **Formal spezifiziert.** Mit [`AHPT-1-Spec.md`](AHPT-1-Spec.md)
+   (Freigabefassung 1.0.1 vom 29.12.2026) liegt eine implementierungs-
+   neutrale, in RFC-2119-Diktion geschriebene Protokollspezifikation vor,
+   gegen die unabhängige Umsetzungen entstehen können. Für die oben
+   genannten verwandten Konzepte existieren teilweise XEPs, Blogposts
+   und Referenzcode, aber nach Kenntnis des Autors keine normative Spec
+   speziell für diese Ausprägung.
+
+**Was AHPT ausdrücklich nicht beansprucht:**
+
+* Nicht das Grundprinzip „Outbound-only mit Rendezvous-Punkt". Das ist
+  seit Jahrzehnten Stand der Technik.
+* Nicht die Erfindung des HTTP-Pollings. Comet und BOSH sind Prior Art.
+* Nicht die Erfindung asynchroner Dateiablagen als Transport. Dead
+  Drops sind Jahrhunderte älter als Computer.
+* Nicht patentierbare Neuheit im Patent-rechtlichen Sinn. Die
+  Komponenten sind alle bekannt; AHPT kombiniert sie zu einer
+  spezifischen, dokumentierten Form.
+
+Was AHPT beansprucht, ist **Autorenschaft des Dokuments AHPT-1-Spec.md**,
+**Autorenschaft der konkreten Design-Entscheidungen innerhalb dieser Spec
+(Chunking mit `disk`-Hash, ETag-Workaround mit `folge` und
+`UNBEDINGT_NACH`, Zwei-Listen-Lifecycle, Grenzwert-Invarianten)**,
+**Autorenschaft der Referenz-Implementierung**, sowie den **Namen
+„AHPT" / „Asymmetric HTTP Polling Tunnel"**.
+
+Diese Einordnung wird hier bewusst geleistet, damit die Spezifikation
+nicht in dem Ruf steht, Vorarbeiten zu übergehen. Wer eine weitere
+Vorarbeit kennt, die hier fehlt, wird um Hinweis gebeten (Issue im
+Repository oder direkter Kontakt).
