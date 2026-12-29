@@ -1,0 +1,317 @@
+# cloud3003 — App und Laufwerk
+
+*Entwurf vom 30.12.2026. Status: Vorschlag, noch nicht umgesetzt.*
+
+## Was dieser Zweig ist
+
+`cloud3003/` ist ein **zusätzlicher Betriebsmodus** neben `cloud/` und
+`cloud3000/`. Er baut auf der gleichen Protokoll-Grundlage (AHPT/1
+gemäß [`AHPT-1-Spec.md`](../AHPT-1-Spec.md)) auf, nutzt aber ein anderes
+Zugangsmuster: **der WebDAV-Speicher eines gewöhnlichen E-Mail-Kontos
+wird als Netzlaufwerk eingebunden, und die Konversation zwischen Agent
+und Client läuft über Marker-Dateien in diesem Laufwerk** — nicht über
+`relay.php` auf einem Webspace.
+
+Dadurch entfällt für Nutzer auf Desktop-Systemen die Pflicht, eine
+eigene App zu installieren: der Explorer, Finder oder Nautilus übernimmt
+die Rolle des Clients. Auf Mobilgeräten übernimmt eine angepasste
+Variante der bestehenden App die gleiche Rolle, weil iOS und Android mit
+WebDAV-Mounts weniger gut umgehen können als Desktop-Systeme.
+
+Der WebDAV-Speicher bleibt in `cloud3003` ausschließlich **Durchgangs-
+Puffer**. Dateien liegen dort nur so lange, bis sie zugestellt und
+quittiert sind. Der eigentliche Datenbestand liegt unverändert zu
+Hause auf dem Agent-Rechner.
+
+## Abgrenzung zu den Nachbarn
+
+| Zweig | Rendezvous | Dauerhafte Ablage am Rendezvous? | Primärer Client |
+|---|---|---|---|
+| [`cloud/`](../cloud/) | PHP-Webspace | nein (Marke, TTL 120 s) | Portal / App |
+| [`cloud3000/`](../cloud3000/) | mehrere Transporte, u. a. WebDAV | ja (persönliche Cloud als Speicher) | Portal / App / CLI |
+| **`cloud3003/`** | WebDAV | **nein (Marke, TTL konfigurierbar)** | **OS-Dateibrowser / angepasste App** |
+
+Der entscheidende Unterschied zu `cloud3000/`: dort ist der WebDAV-
+Speicher **Datenheimat** (Dateien liegen dauerhaft, PROPFIND listet den
+Bestand). Hier ist er **Umschlagplatz** (Dateien liegen nur bis zur
+Abholung, PROPFIND zeigt nur, was gerade in Transit ist).
+
+## Grundprinzip
+
+Der WebDAV-Account wird vom Agenten und von allen Clients mit denselben
+Zugangsdaten eingebunden. Die Clients müssen dem Agenten per
+Pubkey-Zuordnung bekannt sein (wie in `cloud3000/`; Familien- oder
+Vertrauensdomänen-Modell).
+
+Im eingebundenen Laufwerk liegt ein fester Unterordner, in dem die
+Konversation stattfindet:
+
+```
+/<WebDAV-Root>/ahpt3003/
+    anfrage_<marke>.json        ← vom Client geschrieben
+    lieferung_<marke>.json      ← vom Agent geschrieben (Verzeichnis + Marker für Stücke)
+    lieferung_<marke>_<teil>_<disk>.bin  ← Stücke, falls teile > 1
+    quittung_<marke>.json       ← vom Client geschrieben; signalisiert "empfangen, löschen"
+```
+
+Alle Marken folgen der AHPT/1-Konvention (`^[0-9a-f]{32}$`,
+128 Bit Entropie). Die `disk`-Hex-Komponente der Stück-Namen wird
+gemäß [`AHPT-1-Spec.md` §4.4.4](../AHPT-1-Spec.md) berechnet, so dass
+sich `cloud3003` die bereits in `AHPT/1` erarbeiteten Fallen
+(`mod_speling`, ETag-Kollision — letzteres hier nicht relevant, weil
+kein ETag-Polling, aber die Namens-Härtung schadet nicht) erspart.
+
+## Betriebsmodi
+
+### Modus 1: Desktop mit OS-Mount, ohne App
+
+Der Nutzer bindet den WebDAV-Account als Netzlaufwerk ein:
+
+- **Windows:** *Dieser PC → Netzwerkadresse hinzufügen → `https://…`*
+- **macOS:** *Finder → Gehe zu → Mit Server verbinden → `https://…`*
+- **Linux:** `gvfs-mount` oder `davfs2` (Dateimanager-abhängig)
+
+Im Laufwerk öffnet er `ahpt3003/` und schreibt eine `anfrage_<marke>.json`
+mit folgendem Inhalt:
+
+```json
+{
+  "v": 1,
+  "marke": "7f3a1b9e4d2c6a8f0b1e3d5c7a9f2b4d",
+  "teil": 0,
+  "teile": 1,
+  "krypto": "keine",
+  "nutzlast": {
+    "dienst": "datei",
+    "aktion": "hole",
+    "daten": { "pfad": "dokumente/steuer/2026-rechnung.pdf" }
+  }
+}
+```
+
+Das Aufsetzen der Marke und das Schreiben der JSON-Datei kann der Nutzer
+mit einem Mini-Werkzeug erledigen (Rechtsklick-Menü-Erweiterung, Shell-
+Skript, `curl`-Aufruf) — oder manuell mit einem Editor, wenn er das
+akzeptiert. Für den produktiven Alltag ist letzteres mühsam; deshalb
+entsteht im parallelen Entwicklungszweig ein kleines
+**Kommandozeilen-Werkzeug `ahpt3003-cli`**, das die Marken-Erzeugung
+und JSON-Formatierung übernimmt:
+
+```
+ahpt3003-cli hole dokumente/steuer/2026-rechnung.pdf
+```
+
+Der Agent zu Hause sieht die neue `anfrage_<marke>.json` beim nächsten
+PROPFIND, verarbeitet sie (Handler `datei.hole`), legt die Antwort als
+`lieferung_<marke>.json` (plus ggf. Stücke) ab. Der Nutzer-Client sieht
+die Lieferung im Explorer, kopiert sie lokal, schreibt eine
+`quittung_<marke>.json` zurück.
+
+### Modus 2: Desktop mit OS-Mount und App
+
+Wie Modus 1, zusätzlich läuft im Hintergrund die `cloud3003`-App und
+leistet:
+
+- **Push-Benachrichtigungen** über Betriebssystem-Notifications bei
+  neuer Lieferung
+- **Komfort-UI** für häufige Operationen (Rechtsklick „Als Anfrage
+  senden“, Fortschrittsbalken bei großen Dateien)
+- **Automatische Quittung**, sobald die Datei lokal gesichert ist
+- **Automatische Spiegelung** ausgewählter Ordner im Modus „pull on
+  interval“ (etwa: einmal pro Nacht alle Rechnungs-PDFs holen)
+
+Die App ist hier **optional** — der Mount allein reicht für den
+Basisbetrieb.
+
+### Modus 3: Mobile, nur App
+
+iOS und Android handhaben WebDAV-Mounts nicht so nahtlos wie Desktop-
+Systeme. Hier spricht die App direkt mit dem WebDAV-Account (eigener
+WebDAV-Client) und zeigt eine eigene Dateibrowser-Oberfläche. Push-
+Benachrichtigung über die System-Push-Infrastruktur (APNS / Firebase),
+wenn der Nutzer dem zustimmt — oder, datenschutzfreundlicher, über
+periodisches Hintergrund-Polling (Android drosselt das; alle 15 min
+funktioniert zuverlässig).
+
+Die App übernimmt in diesem Modus beide Rollen gleichzeitig: Dateibrowser
+(zeigt angeforderte Dateien) und Kommandozentrale (schreibt Anfragen,
+quittiert Lieferungen).
+
+## Die zwei Verschlüsselungsmodi
+
+Pro Anfrage entscheidet der Client, ob der Transport im Klartext oder
+verschlüsselt erfolgen soll. Dies ist **nicht** per Ordner konfiguriert,
+weil die Dateien ja ohnehin nicht dauerhaft am WebDAV liegen — der
+Entscheid ist pro Vorgang.
+
+**Modus Klartext:**
+
+- `anfrage_<marke>.json`, `lieferung_<marke>.*`, `quittung_<marke>.json`
+  liegen im Klartext.
+- Dateinamen sprechend, Inhalte normal im Explorer lesbar.
+- Hoster sieht Inhalte während der Transit-Zeit.
+- Für den Familien-Fall mit nicht-vertraulichen Dateien angemessen.
+
+**Modus Chiffre:**
+
+- Nutzlast wird mit Noise IK verschlüsselt, bevor sie in die JSON-Datei
+  geschrieben wird (`krypto: "noise_ik"`).
+- Dateinamen bleiben erhalten (für die Agent-Zuordnung), aber Inhalte
+  sind Chiffre.
+- Im Explorer sichtbar als unlesbare JSON-Dateien — über den Mount nicht
+  komfortabel nutzbar.
+- Nur die App kann in diesem Modus den Inhalt entschlüsseln.
+
+Der Chiffre-Modus bricht den Mount-als-UI-Vorteil für den betreffenden
+Vorgang — das ist der Preis für Vertraulichkeit vor dem Hoster. Die
+pragmatische Empfehlung: Klartext für Alltags-Übergaben, Chiffre für
+Dokumente, die der Hoster nicht sehen soll (Arztbriefe, Zeugnisse,
+Steuerunterlagen).
+
+Hinweis zur künftigen Spec: `krypto: "noise_ik"` ist in
+[`AHPT-1-Spec.md`](../AHPT-1-Spec.md) **nicht** erlaubt (§4.1 verlangt
+`krypto: "keine"`). Die Noise-Variante von `cloud3003/` entsteht
+daher erst mit AHPT/2 oder bleibt als protokollfremde Erweiterung auf
+`cloud3003/` beschränkt. Für die erste Umsetzung wird empfohlen, mit
+**Modus Klartext** zu starten und den Chiffre-Modus bis AHPT/2 zu
+vertagen.
+
+## Lifecycle und Aufräum-Regeln (normativ)
+
+Der WebDAV-Speicher ist **kein Lager, sondern ein Umschlagplatz**. Die
+folgenden Regeln sind verbindlich:
+
+### Agent-Pflichten
+
+1. Der Agent liest `ahpt3003/` periodisch per PROPFIND, mit Mindestabstand
+   `POLL_ABSTAND_3003 = 5 s`.
+2. Für jede gefundene `anfrage_<marke>.json`: verarbeiten, Lieferung
+   schreiben, Anfrage löschen. Reihenfolge: **erst Lieferung schreiben,
+   dann Anfrage löschen** (atomar aus Sicht des Clients; kein Zustand, in
+   dem weder Anfrage noch Lieferung sichtbar ist).
+3. Für jede `quittung_<marke>.json`, die eintrifft: zugehörige
+   `lieferung_<marke>.json` (plus alle Stücke) **sofort löschen**,
+   anschließend die Quittung selbst löschen.
+4. **TTL-Räumung:** Dateien, die älter als `MAX_VERWEIL_3003 = 15 min`
+   sind, löscht der Agent bei seiner nächsten Räumungsrunde (mindestens
+   alle 5 Minuten eine Räumungsrunde). Das gilt für alle drei Datei-
+   Typen — insbesondere für Lieferungen, die nie quittiert wurden (Client
+   abgestürzt, offline, Vorgang aufgegeben).
+5. Bei Verlust einer `anfrage_<marke>.json` älter als
+   `MAX_VERWEIL_3003`: löschen ohne zu bearbeiten (verlassener Vorgang).
+
+### Client-Pflichten
+
+1. Der Client wählt seine `marke` zufällig, 128 Bit Entropie,
+   konvention nach AHPT/1.
+2. Nach erfolgreichem lokalen Speichern der Lieferung **MUSS** der Client
+   eine `quittung_<marke>.json` schreiben.
+3. Kommt binnen `WARTEZEIT_3003 = 10 min` keine Lieferung, **MUSS** der
+   Client den Vorgang als fehlgeschlagen betrachten und die eigene
+   Anfrage-Datei löschen (soweit sie noch existiert).
+4. Der Client **DARF NICHT** fremde Marken (die eines anderen Clients)
+   löschen.
+
+### Zahlenübersicht
+
+| Konstante | Wert | Bedeutung |
+|---|---|---|
+| `POLL_ABSTAND_3003` | 5 s | Mindestabstand Agent-PROPFIND auf `ahpt3003/` |
+| `MAX_VERWEIL_3003` | 15 min | TTL jeder Datei im `ahpt3003/`-Ordner |
+| `WARTEZEIT_3003` | 10 min | Client wartet höchstens so lange auf Lieferung |
+| `RAEUMUNG_3003` | 5 min | Mindestabstand Agent-Räumungslauf |
+
+Begründung `MAX_VERWEIL_3003 = 15 min`: deutlich länger als AHPT/1-
+Marken-TTL (120 s), weil der Client eventuell manuell ist (menschen-
+getippte `anfrage_<marke>.json` statt automatischer Client). Trotzdem
+kurz genug, dass ein freier GMX-Account (1 GB) oder vergleichbare
+Kleinspeicher bei normaler Nutzung niemals vollläuft.
+
+Rechenbeispiel: 10 Dateien je 20 MB in Transit = 200 MB belegt. Nach
+15 min alles weg. Selbst bei pausenloser Übertragung belegt `cloud3003`
+also höchstens die in Transit befindlichen Daten, nie darüber hinaus.
+
+## Konkurrenz zwischen Clients
+
+Mehrere Clients im selben Haushalt greifen auf denselben
+`ahpt3003/`-Ordner zu. Konflikte entstehen, wenn zwei Clients
+gleichzeitig ähnliche Marken erzeugen (praktisch ausgeschlossen bei
+128 Bit Entropie) oder sich gegenseitig stören.
+
+**Regeln:**
+
+- Jede Marke gehört genau einem Client. Der Agent speichert sich
+  (Pubkey → Marken)-Zuordnung im Arbeitsspeicher, solange die Marke
+  aktiv ist.
+- Ein Client **DARF** nur Lieferungen zu eigenen Marken quittieren und
+  löschen. Zuordnung über die lokale Marken-Liste des Clients.
+- PROPFIND ist für alle authentifizierten Clients sichtbar. Metadaten
+  (welche Marken gerade offen sind, Datei-Größen, Zeitstempel) sind
+  damit im Vertrauenskreis bekannt. Das ist für Familien- und Haushalts-
+  Nutzung akzeptabel (siehe `cloud3000/SICHERHEIT.md`).
+
+## Was `cloud3003` nicht leistet
+
+- **Keine dauerhafte Datei-Spiegelung.** Wer eine Dropbox-ähnliche
+  Dauer-Synchronisation sucht, findet sie in `cloud3000/`, nicht hier.
+  `cloud3003` ist auf gezieltes Holen ausgelegt, nicht auf permanentes
+  Vorhalten.
+- **Keine Freigabe an externe Dritte.** Der WebDAV-Account ist
+  familien-/haushalts-intern. Freigabe-Links an Fremde gibt es nicht;
+  dafür ist `cloud/` mit Portal besser geeignet.
+- **Keine Echtzeit-Push-Nachrichten.** Push an die App geht über die
+  System-Push-Infrastruktur und ist kein Protokoll-Feature.
+- **Keine Mehrbenutzer-ACL auf Datei-Ebene.** Alle Clients am selben
+  WebDAV-Account sind gleichberechtigt. Berechtigungen prüft der Agent
+  anhand des aufrufenden Pubkey im verschlüsselten Payload, falls
+  Modus Chiffre genutzt wird.
+
+## Offene Punkte
+
+- **Chiffre-Modus und AHPT/1-Konformität:** Noise IK ist in AHPT/1
+  nicht vorgesehen. Entweder `cloud3003` wartet auf AHPT/2, oder der
+  Chiffre-Modus wird als protokollfremde Erweiterung in `cloud3003/`
+  gesondert spezifiziert.
+- **`ahpt3003-cli` als kleines Werkzeug:** noch zu bauen (einige
+  hundert Zeilen Python).
+- **App-Erweiterung:** die bestehende `cloud/`-App muss um WebDAV-Client
+  und Marker-Datei-Konversation ergänzt werden. Umfang schätzbar, aber
+  nicht trivial — der bestehende Noise-IK-Code bleibt für Modus Chiffre
+  erhalten.
+- **Betriebssystem-Spezifika des WebDAV-Mounts:** Windows cached
+  aggressiv (Nutzer müssen eventuell F5 im Explorer drücken, bis eine
+  neue Lieferung sichtbar wird), macOS ist pflegeleichter, Linux hängt
+  vom Dateimanager ab. Diese Reibungen sollten als Troubleshooting-
+  Abschnitt in eine spätere `cloud3003/BETRIEB.md` einfließen.
+- **Messungen:** `cloud3003` ist noch nicht gegen einen echten WebDAV-
+  Account gemessen. Die Reaktionszeiten (PROPFIND-Intervall + Transfer)
+  sind nur geschätzt.
+
+## Verhältnis zur AHPT/1-Spec
+
+`cloud3003` ist eine **Betriebsvariante**, keine Protokoll-Variante. Die
+Drahtebene der `anfrage_<marke>.json` und `lieferung_<marke>.json`-
+Dateien folgt dem Umschlag- und Nutzlast-Schema aus
+[`AHPT-1-Spec.md` §4](../AHPT-1-Spec.md). Was in AHPT/1 `relay.php?action=frage`
+leistet, macht in `cloud3003` ein `PUT anfrage_<marke>.json`. Was
+`?action=antwort` macht, ist ein `PUT lieferung_<marke>.json`. Die
+semantischen Rollen sind identisch.
+
+Zwei protokoll-nahe Erweiterungen gegenüber AHPT/1 sind spezifisch für
+`cloud3003`:
+
+1. **`quittung_<marke>.json`** als Löschsignal des Clients an den Agent.
+   In AHPT/1 übernimmt der Vermittler die Räumung selbst nach TTL; hier
+   gibt der Client ein explizites Fertig-Signal, weil er näher am Inhalt
+   ist als ein PHP-Skript.
+2. **Mehrere parallele Marken pro Client**, nicht nur eine wie im
+   AHPT/1-Besucher-Modell. Für Familien-Nutzung mit mehreren
+   gleichzeitigen Anfragen eines Clients notwendig.
+
+Beide Erweiterungen sind rückwirkungsfrei zur AHPT/1-Spec: sie finden in
+einem eigenen Dateinamensraum (`ahpt3003/`) statt und verwenden keine
+`action=…`-Werte des AHPT/1-Vermittlers.
+
+---
+
+*Ende Entwurf `cloud3003/APP-UND-LAUFWERK.md` vom 30.12.2026.*
