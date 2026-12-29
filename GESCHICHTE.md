@@ -193,15 +193,18 @@ und systematisch abgefangen werden mussten:
   (`_1.json`, `_2.json`). War ein Fragment noch im Upload, leitete das
   Apache-Modul `mod_speling` Anfragen fälschlicherweise per HTTP 301 auf
   ein existierendes Fragment um. **Die Lösung:** Jedes Fragment erhielt
-  einen kryptografisch abgeleiteten Hex-Namenszusatz und eine interne
-  Validierungsnummer.
+  einen kryptografisch abgeleiteten Hex-Namenszusatz, und der Besucher
+  prüft bei jedem Stück zusätzlich `marke`, `teil` und `teile` im
+  Umschlag sowie die dekodierte Byte-Länge gegen die Verzeichnisdatei
+  (siehe AHPT-1-Spec.md §4.5).
 * **Die ETag-Blockade:** Da Apache ETags standardmäßig aus Dateigröße und
   Modifikationszeit in ganzen Sekunden generiert, erzeugten gleich große
   Anfragen innerhalb derselben Sekunde identische ETags. Der Agent
   verblieb in einer `304 Not Modified`-Schleife. **Die Lösung:** Ein
   dreifacher Schutzmechanismus aus einer fortlaufenden `folge`-Nummer,
   erzwungenen atomaren Inode-Wechseln über `rename()` und einem
-  unbedingten Abruf alle 5 Sekunden (`unbedingt_nach`), der jede
+  unbedingten Abruf (im frühen Entwurf alle 5 Sekunden; in
+  AHPT-1-Spec.md §8 auf `UNBEDINGT_NACH = 30 s` normiert), der jede
   zwischengespeicherte Antwort ignoriert.
 
 ---
@@ -228,10 +231,19 @@ offiziell auf GitHub veröffentlicht.
 ### Die rechtliche Absicherung: AGPL-3.0
 
 Um das Protokoll dauerhaft als dezentrales Gemeingut zu schützen, steht
-AHPT unter der **GNU Affero General Public License v3 (AGPL-3.0)**. Diese
-Lizenz schließt die Cloud-Lücke: Wer den Vermittlungsdienst (`relay.php`)
-modifiziert oder als kommerziellen Netzwerkdienst anbietet, ist rechtlich
-verpflichtet, den modifizierten Quellcode offenzulegen.
+die **Referenz-Implementierung** (Server, Client, Vermittler, Portal,
+Android-App) unter der **GNU Affero General Public License v3
+(AGPL-3.0-or-later)**. Diese Lizenz schließt die Cloud-Lücke: Wer den
+Vermittlungsdienst (`relay.php`) modifiziert oder als kommerziellen
+Netzwerkdienst anbietet, ist rechtlich verpflichtet, den modifizierten
+Quellcode offenzulegen.
+
+Die beiden **Spezifikations-Dokumente**
+[`AHPT-1-Spec.md`](AHPT-1-Spec.md) und [`ABGRENZUNG.md`](ABGRENZUNG.md)
+stehen davon abweichend unter **CC BY 4.0**, damit unabhängige
+Implementierungen des Protokolls eine eigene Lizenz ihrer Wahl verwenden
+können, ohne dass das Protokoll selbst in eine fremde Lizenz gezogen
+würde.
 
 Für die Weiterentwicklung ist eine native, hochperformante Go-Variante
 vorgesehen, sowie eine installationsfreie `.exe` für Windows-Heimserver —
@@ -267,9 +279,15 @@ irrtümlichen Eindruck gewinnt, AHPT sei die Erfindung des Grundprinzips.
 * **Hamachi (2004), Tailscale, ZeroTier** — Mesh-VPNs mit
   Hole-Punching und Anbieter-gehostetem Control-Plane plus
   Relay-Fallback.
-* **ngrok (2012), Cloudflare Tunnel (2018)** — aktuelle
+* **ngrok (2013), Cloudflare Argo/Tunnel (2018)** — aktuelle
   Ausprägungen desselben Musters, mit spezialisiertem
   Tunnel-Anbieter als notwendigem Infrastrukturdienst.
+* **GNU httptunnel (1999)** — kapselt beliebigen TCP-Verkehr in
+  HTTP-Requests/Responses, um Firewalls zu umgehen; einer der frühesten
+  publizierten Vertreter des "Daten in HTTP verstecken"-Musters.
+* **Reverse HTTP (`draft-lentczner-rhttp-00`, 2009)** — formaler
+  Entwurf, HTTP-Rollen über dieselbe Verbindung umzukehren, damit
+  Clients von außen erreichbar werden.
 
 **HTTP-Polling als Transport für asynchrone Nachrichten:**
 
@@ -295,25 +313,30 @@ irrtümlichen Eindruck gewinnt, AHPT sei die Erfindung des Grundprinzips.
 **Was AHPT innerhalb dieser Familie beiträgt:**
 
 AHPT ist keine Erfindung des Grundmusters, sondern eine spezifische
-Ausprägung, die sich von den oben genannten Vorarbeiten in **einer
-Kombination von Eigenschaften** unterscheidet, die soweit dem Autor
-bekannt vor September 2026 so nicht formal spezifiziert war:
+Ausprägung, die sich von den oben genannten Vorarbeiten in **zwei
+Eigenschaften** unterscheidet, die soweit dem Autor bekannt vor September
+2026 in dieser Kombination nicht formal spezifiziert waren:
 
-1. **Beidseitig outbound.** Sowohl der Agent als auch der Besucher
-   bauen ausschließlich ausgehende Verbindungen auf. SSH-Reverse-Tunnel
-   und ngrok sind einseitig outbound; die Gegenseite lauscht.
-2. **Inhaltsblinder, zustandsloser Vermittler ohne spezialisierte
-   Software.** BOSH braucht einen BOSH-fähigen XMPP-Server; ngrok
-   braucht ngrok-Server-Software; GoToMyPC braucht
-   Anbieter-Infrastruktur. AHPT verlangt ausschließlich das, was jeder
-   gewöhnliche Webspace mit PHP und statischer Dateiauslieferung bietet.
-3. **Formal spezifiziert.** Mit [`AHPT-1-Spec.md`](AHPT-1-Spec.md)
+1. **Allzweck-Webspace als Vermittler.** Das eigentliche
+   Unterscheidungsmerkmal gegenüber ngrok, Cloudflare Tunnel, BOSH und
+   GoToMyPC ist **nicht**, dass bei AHPT beide Seiten ausgehende
+   Verbindungen aufbauen — das tun sie bei jenen Protokollen ebenfalls,
+   nur der jeweilige Rendezvous-Server lauscht öffentlich. Der
+   Unterschied liegt darin, **was** dieser Rendezvous-Server ist. BOSH
+   braucht einen BOSH-fähigen XMPP-Server, ngrok braucht
+   ngrok-Server-Software, Cloudflare Tunnel braucht das
+   Cloudflare-Netzwerk. AHPT verlangt ausschließlich das, was jeder
+   gewöhnliche Webspace mit PHP und statischer Dateiauslieferung ohnehin
+   bietet — kein zu AHPT spezialisierter Daemon, keine proprietäre
+   Infrastruktur, keine Anmeldung bei einem spezialisierten Anbieter.
+2. **Formal spezifiziert.** Mit [`AHPT-1-Spec.md`](AHPT-1-Spec.md)
    (Freigabefassung 1.0.1 vom 29.12.2026) liegt eine implementierungs-
    neutrale, in RFC-2119-Diktion geschriebene Protokollspezifikation vor,
    gegen die unabhängige Umsetzungen entstehen können. Für die oben
-   genannten verwandten Konzepte existieren teilweise XEPs, Blogposts
-   und Referenzcode, aber nach Kenntnis des Autors keine normative Spec
-   speziell für diese Ausprägung.
+   genannten verwandten Konzepte existieren teilweise XEPs (BOSH),
+   Internet-Drafts (Reverse HTTP), Blogposts und Referenzcode, aber nach
+   Kenntnis des Autors keine normative Spec speziell für diese
+   Ausprägung — "inhaltsblinder Allzweck-Webspace als Rendezvous".
 
 **Was AHPT ausdrücklich nicht beansprucht:**
 
