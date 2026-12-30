@@ -373,13 +373,17 @@ Ende-zu-Ende-Verschlüsselung, blockweises Chunking, Handler-Plugins
 mit Pfad-Whitelist, die Latenzanalyse 1,5-3 Sekunden Round-Trip und
 sogar den Namensvorschlag „AsymTunnel", aus dem AHPT wurde.
 
-AHPT ist nicht das erste Protokoll derselben Werkstatt. Bereits ab
-dem 19. Juli 2026 existierte OWLP (Code-Name Eulennetzwerk), ein
-anderes Protokoll für einen anderen Anwendungsfall, in dem dieselben
-Entwurfs-Entscheidungen bereits getragen hatten: ein transport-
-agnostisches Interface, eine druckbare nummerierte Spezifikation,
-AGPL-3.0, kein zentraler Punkt, dessen Abschaltung das Netz tötet.
-AHPT ist ein eigenständiges Projekt für einen anderen Problembereich
-und eine andere Zeit; dass einige Entwurfs-Entscheidungen hier so
-schnell gefunden werden konnten, erklärt sich daraus, dass die
-Werkstatt sie an anderer Stelle bereits erprobt hatte.
+AHPT ist nicht das erste Protokoll derselben Werkstatt. Am 28. Juni
+2026 erschien [OWLP](https://github.com/Innobytix-IT/owlp) als
+„Open WebLLM Protocol" — ein Discovery- und Mesh-Networking-Standard
+für Browser-native LLM-Nodes, mit einer PHP-Signaling-Datei als
+„dummem Broker" auf gewöhnlichem Shared Hosting und einer
+Null-Abhängigkeits-Installation (eine Datei hochladen, fertig). AHPT
+ist ein eigenständiges Projekt für einen anderen Problembereich, erbt
+aber von OWLP genau dieses Muster: Broker auf beliebigem Webspace,
+keine spezielle Infrastruktur, der Vermittler sieht die Nutzlast
+nach dem Handshake nicht. Was bei OWLP durch WebRTC-DataChannels
+sichergestellt ist, leistet bei AHPT Noise IK. Dass einige
+Entwurfs-Entscheidungen hier so schnell gefunden werden konnten,
+erklärt sich daraus, dass die Werkstatt sie an anderer Stelle
+bereits erprobt hatte.
