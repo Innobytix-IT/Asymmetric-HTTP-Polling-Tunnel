@@ -72,34 +72,57 @@ Hause auf dem Agent-Rechner.
 
 ## Abgrenzung zu den Nachbarn
 
-| Zweig | Rendezvous | Dauerhafte Ablage am Rendezvous? | Primärer Client |
+| Zweig | Rendezvous | Transport-Modell | Primärer Client |
 |---|---|---|---|
-| [`cloud/`](../cloud/) | PHP-Webspace | nein (Marke, TTL 120 s) | Portal / App |
-| [`cloud3000/`](../cloud3000/) | mehrere Transporte, u. a. WebDAV | ja (persönliche Cloud als Speicher) | Portal / App / CLI |
-| **`cloud3003/`** | WebDAV | **nein (Marke, TTL konfigurierbar)** | **OS-Dateibrowser / angepasste App** |
+| [`cloud/`](../cloud/) | PHP-Webspace | Durchgangs-Puffer (TTL 120 s) | Portal / App |
+| [`cloud3000/`](../cloud3000/) | mehrere Transporte, u. a. WebDAV | Durchgangs-Puffer je Vorgang (PUT + GET + DELETE); Räumung durch die Beteiligten | Portal / App / CLI |
+| **`cloud3003/`** | WebDAV (und nur WebDAV) | **Durchgangs-Puffer mit expliziter Agent-TTL (15 min)** | **App bzw. Mini-App; OS-Dateibrowser-Mount als optionaler Bonus** |
 
-Der entscheidende Unterschied zu `cloud3000/`: dort ist der WebDAV-
-Speicher **Datenheimat** (Dateien liegen dauerhaft, PROPFIND listet den
-Bestand). Hier ist er **Umschlagplatz** (Dateien liegen nur bis zur
-Abholung, PROPFIND zeigt nur, was gerade in Transit ist).
+Der echte Unterschied zu `cloud3000/` ist **nicht** die Lebensdauer der
+Dateien am Rendezvous — auch `cloud3000/` benutzt WebDAV nur als
+Durchgangs-Transport, legt Dateien pro Vorgang ab und löscht sie durch
+die Beteiligten wieder weg. Der Unterschied ist die **UX-Schicht**:
+grafischer Einrichtungs-Assistent, Hintergrund-Daemon mit Autostart,
+explizite Räumungs-TTL im Agent (statt Beteiligten-Verantwortung), und
+optionales OS-Mount-Angebot. Protokoll und WebDAV-Transport-Code sind
+im Kern dieselben.
 
 ## Grundprinzip
 
 Der WebDAV-Account wird vom Agenten und von allen Clients mit denselben
-Zugangsdaten eingebunden. Die Clients müssen dem Agenten per
-Pubkey-Zuordnung bekannt sein (wie in `cloud3000/`; Familien- oder
-Vertrauensdomänen-Modell).
+Zugangsdaten verwendet. Die Clients werden dem Agenten **im Chiffre-
+Modus** per Pubkey-Zuordnung bekannt (wie in `cloud3000/`;
+Familien- oder Vertrauensdomänen-Modell).
+
+Im **Klartext-Modus** (`krypto="keine"`, siehe unten) gibt es keine
+Pubkey-Signatur im JSON, und der Agent kann nicht kryptografisch
+unterscheiden, welcher Client eine Anfrage geschrieben hat. Die
+Authentifizierung ist dort allein das gemeinsame WebDAV-Konto: wer das
+Konto-Passwort hat, darf Anfragen stellen. Für lesende Vorgänge
+(`datei.hole`) innerhalb einer vertrauten Familie ist das akzeptabel;
+schreibende Aktionen (`datei.lege`, `ordner.erstellen` usw.) **DÜRFEN**
+im Klartext-Modus **nicht** angeboten werden — sie setzen den
+Chiffre-Modus mit Pubkey-Identität voraus. Diese Regel ist aus
+`cloud3000/` übernommen und bewusst strikter als in AHPT/1 §4.
 
 Im eingebundenen Laufwerk liegt ein fester Unterordner, in dem die
 Konversation stattfindet:
 
 ```
 /<WebDAV-Root>/ahpt3003/
-    anfrage_<marke>.json        ← vom Client geschrieben
-    lieferung_<marke>.json      ← vom Agent geschrieben (Verzeichnis + Marker für Stücke)
-    lieferung_<marke>_<teil>_<disk>.bin  ← Stücke, falls teile > 1
-    quittung_<marke>.json       ← vom Client geschrieben; signalisiert "empfangen, löschen"
+    anfrage_<marke>.json         ← vom Client geschrieben
+    lieferung_<marke>.json       ← vom Agent geschrieben (Antwort oder Verzeichnisdatei bei Stückelung)
+    lieferung_<marke>_<teil>_<disk>.json  ← Stücke, falls teile > 1, Format nach AHPT/1 §4.4.2
+    quittung_<marke>.json        ← vom Client geschrieben; signalisiert "empfangen, löschen"
 ```
+
+Alle Dateien sind AHPT/1-Umschläge mit JSON-Body. Stücke enthalten
+Base64-kodierte Rohbyte-Blöcke in ihrer `nutzlast.inhalt` gemäß
+[`AHPT-1-Spec.md` §4.4.2](../AHPT-1-Spec.md). Es gibt **keine** rohen
+`.bin`-Stücke; der Nutzer sieht im Explorer also auch bei kleinen
+Lieferungen eine `.json`-Datei, deren Inhalt erst von der App oder
+einem Hilfsprogramm in die eigentliche Datei zurückverwandelt werden
+muss (siehe Abschnitt "Zum Explorer-Mount-Problem" unten).
 
 Alle Marken folgen der AHPT/1-Konvention (`^[0-9a-f]{32}$`,
 128 Bit Entropie). Die `disk`-Hex-Komponente der Stück-Namen wird
@@ -110,9 +133,38 @@ kein ETag-Polling, aber die Namens-Härtung schadet nicht) erspart.
 
 ## Betriebsmodi
 
-### Modus 1: Desktop mit OS-Mount, ohne App
+### Zum Explorer-Mount-Problem (wichtige Einschränkung)
 
-Der Nutzer bindet den WebDAV-Account als Netzlaufwerk ein:
+Ein eingebundener WebDAV-Mount zeigt im Explorer/Finder die
+JSON-Dateien des Protokolls — nicht die darin verpackten PDF-, Foto-
+oder Dokumenten-Dateien. Ein Doppelklick auf
+`lieferung_a2b4...e8f0.json` öffnet den Standard-Editor mit JSON-
+Text, nicht die enthaltene Rechnung. Der Mount-als-UI-Gedanke
+funktioniert also **nur** mit einem kleinen Hilfsprogramm daneben:
+entweder die vollwertige App oder ein Kommandozeilen-Werkzeug
+(`ahpt3003-cli`), das die Anfrage-JSON schreibt und die Lieferung in
+die eigentliche Datei zurückverwandelt.
+
+Daraus folgt eine praktische Umgewichtung gegenüber dem ursprünglichen
+Produkt-Entwurf: **die App ist auf allen drei Desktop-Systemen der
+zuverlässige Primärweg**, nicht der reine Mount. Der Mount bleibt als
+*Bonus* nützlich — man sieht, dass etwas in Transit ist, man kann
+Dateien per Drag-and-Drop in einen Abholordner ziehen —, aber die
+Produkt-Story "ein Doppelklick im Explorer liefert deine PDF" wird mit
+AHPT-konformen JSON-Umschlägen allein nicht erfüllt.
+
+**Alternative, falls das Mount-als-UI-Ziel unbedingt gehalten werden
+soll:** der Agent könnte im Klartext-Modus die entpackte Zieldatei
+zusätzlich in einem Abholordner (`eingang/`) direkt ablegen — dann aber
+außerhalb des AHPT/1-Umschlag-Schemas. Das wäre eine protokollfremde
+Bequemlichkeits-Erweiterung, die eigens als solche benannt und von der
+Standard-Lieferung getrennt gehalten werden müsste. Die saubere
+Alternative ist, die App als Pflicht-Komponente anzuerkennen.
+
+### Modus 1: Desktop mit OS-Mount, ohne vollwertige App
+
+Für Nutzer, die ein Kommandozeilen-Werkzeug akzeptieren. Der Nutzer
+bindet den WebDAV-Account als Netzlaufwerk ein:
 
 - **Windows:** *Dieser PC → Netzwerkadresse hinzufügen → `https://…`*
 - **macOS:** *Finder → Gehe zu → Mit Server verbinden → `https://…`*
@@ -244,8 +296,9 @@ folgenden Regeln sind verbindlich:
    alle 5 Minuten eine Räumungsrunde). Das gilt für alle drei Datei-
    Typen — insbesondere für Lieferungen, die nie quittiert wurden (Client
    abgestürzt, offline, Vorgang aufgegeben).
-5. Bei Verlust einer `anfrage_<marke>.json` älter als
-   `MAX_VERWEIL_3003`: löschen ohne zu bearbeiten (verlassener Vorgang).
+5. Bei Auffinden einer `anfrage_<marke>.json`, deren Zeitstempel älter
+   als `MAX_VERWEIL_3003` ist: löschen ohne zu bearbeiten (verlassener
+   Vorgang).
 
 ### Client-Pflichten
 
@@ -299,10 +352,11 @@ gleichzeitig ähnliche Marken erzeugen (praktisch ausgeschlossen bei
 
 ## Was `cloud3003` nicht leistet
 
-- **Keine dauerhafte Datei-Spiegelung.** Wer eine Dropbox-ähnliche
-  Dauer-Synchronisation sucht, findet sie in `cloud3000/`, nicht hier.
-  `cloud3003` ist auf gezieltes Holen ausgelegt, nicht auf permanentes
-  Vorhalten.
+- **Keine dauerhafte Datei-Spiegelung.** Weder `cloud3003/` noch
+  `cloud3000/` sind Dropbox-Ersatz; beide bewegen Dateien nur bei
+  konkretem Bedarf. Wer permanente Spiegelung auf mehreren Geräten
+  sucht, braucht dafür ein anderes Werkzeug (Syncthing, Nextcloud,
+  echtes Dropbox).
 - **Keine Freigabe an externe Dritte.** Der WebDAV-Account ist
   familien-/haushalts-intern. Freigabe-Links an Fremde gibt es nicht;
   dafür ist `cloud/` mit Portal besser geeignet.
@@ -339,6 +393,14 @@ Setup-Assistenten. Die Schritte sind:
    Programm vorverdrahtet, so dass der Nutzer nur E-Mail-Adresse und
    anwendungsspezifisches Passwort eingibt. Für "Anderer Anbieter"
    erscheinen Felder für Server-URL und Zugangsdaten.
+   
+   **Hinweis im Wizard:** Der Nutzer wird ausdrücklich ermutigt, für
+   `cloud3003` ein **separates, leeres Mail-/WebDAV-Konto** anzulegen,
+   nicht das private Haupt-Postfach zu verwenden. Grund: der
+   Pairing-QR-Code überträgt das WebDAV-Passwort an alle Client-Geräte;
+   bei Verlust eines Geräts ist das Konto betroffen. Ein dediziertes
+   Nebenkonto schützt das Haupt-Postfach und erlaubt eine saubere
+   Trennung von privaten Mails und Familien-Cloud-Verkehr.
 3. **Verbindungstest** — der Agent probiert PROPFIND, PUT und DELETE
    auf dem Zielkonto und zeigt entweder ✓ oder eine verständliche
    Fehlermeldung mit Lösungsvorschlägen.
@@ -375,12 +437,36 @@ Familien-Vertrauensmodell.
 |---|---|---|
 | Linux | `davfs2` oder GVFS (`gio mount`) | GVFS ist in GNOME/KDE voreingestellt und braucht keinen Root; davfs2 ist zuverlässiger, aber verlangt `sudo` beim Mount |
 | macOS | AppleScript-Aufruf von `mount_webdav` oder `tell application "Finder" to mount volume` | funktioniert als Nutzer, Finder zeigt das Volume automatisch |
-| Windows | `net use <Laufwerk>: \\<server>@SSL@DavWWWRoot\<pfad>` (nutzt WebClient-Dienst) | WebClient-Dienst muss laufen; Windows-Explorer zeigt dann das Netzlaufwerk |
+| Windows | `net use <Laufwerk>: \\<server>@SSL@DavWWWRoot\<pfad>` (nutzt WebClient-Dienst) | **in der Praxis zickig:** der WebClient-Dienst steht häufig auf "Manuell / gestoppt" und erfordert für den Start Administrator-Rechte; es existiert ein Standard-Limit von ca. 50 MB je Datei (`FileSizeLimitInBytes` in der Registry, Änderung ebenfalls Admin-pflichtig); der Explorer cached aggressiv. **Konsequenz:** Auf Windows ist die direkte WebDAV-App (Modus 2/3) der zuverlässigere Standardweg; der OS-Mount ist nur Zusatzangebot. |
 
 Der Agent führt die passende Operation beim Setup aus und dokumentiert
-die Rückgabe. Scheitert der Mount automatisiert, zeigt die GUI eine
-Anleitung, wie der Nutzer ihn von Hand nachträgt (mit kopierbarem
-Befehl).
+die Rückgabe. Scheitert der Mount automatisiert (häufig auf Windows),
+zeigt die GUI eine Anleitung, wie der Nutzer ihn von Hand nachträgt
+(mit kopierbarem Befehl) — und empfiehlt gleichzeitig, mit der App statt
+dem Mount zu arbeiten.
+
+### Robustheits-Regeln für den Agent (OS-Schmutz)
+
+OS-Mounts erzeugen Datei-Artefakte, die der Agent **nicht** als
+AHPT-Nachrichten fehldeuten darf:
+
+- macOS legt `.DS_Store` und `._*`-AppleDouble-Dateien an.
+- Windows legt `desktop.ini` und `Thumbs.db` an.
+- Linux-Dateimanager erzeugen je nach Umgebung `.hidden` oder
+  `.directory`.
+
+Daraus folgen zwei verbindliche Regeln:
+
+1. **Strikte Namensprüfung beim PROPFIND.** Der Agent **MUSS** jede
+   Datei im `ahpt3003/`-Ordner ignorieren, deren Name nicht exakt auf
+   `^(anfrage|lieferung|quittung)_[0-9a-f]{32}(_[0-9]+_[0-9a-f]{4})?\.json$`
+   passt.
+2. **Atomare Schreibreihenfolge für Lieferungen.** Der Agent **MUSS**
+   Lieferungen zunächst unter einem `.tmp`-Namen (z. B.
+   `lieferung_<marke>.json.tmp`) schreiben und erst nach vollständigem
+   Schreiben per WebDAV-MOVE auf den Zielnamen umbenennen. Damit kann
+   ein OS-Mount niemals eine halbfertige Datei lesen und als Lieferung
+   interpretieren.
 
 ### Client-App (Mobile)
 
@@ -452,9 +538,12 @@ Zwei protokoll-nahe Erweiterungen gegenüber AHPT/1 sind spezifisch für
    In AHPT/1 übernimmt der Vermittler die Räumung selbst nach TTL; hier
    gibt der Client ein explizites Fertig-Signal, weil er näher am Inhalt
    ist als ein PHP-Skript.
-2. **Mehrere parallele Marken pro Client**, nicht nur eine wie im
-   AHPT/1-Besucher-Modell. Für Familien-Nutzung mit mehreren
-   gleichzeitigen Anfragen eines Clients notwendig.
+2. **Mehrere parallele Marken pro Client.** AHPT/1 erlaubt bereits
+   `MAX_JE_IP = 20` offene Marken pro Absender (§8); `cloud3003`
+   übernimmt diese Zahl sinngemäß als Obergrenze pro Client-Pubkey.
+   Das ist keine Erweiterung gegenüber AHPT/1, sondern eine
+   Konkretisierung der dort bereits vorgesehenen Grenzen auf das
+   Client-Identitätsmodell von `cloud3000/`-/`cloud3003/`.
 
 Beide Erweiterungen sind rückwirkungsfrei zur AHPT/1-Spec: sie finden in
 einem eigenen Dateinamensraum (`ahpt3003/`) statt und verwenden keine
