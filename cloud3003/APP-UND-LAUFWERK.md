@@ -2,6 +2,37 @@
 
 *Entwurf vom 30.12.2026. Status: Vorschlag, noch nicht umgesetzt.*
 
+> ## Verhältnis zu cloud3000 — wichtig
+>
+> **`cloud3003` ist keine eigenständige Protokoll-Variante.** Es teilt
+> sich Drahtebene, Umschlag-Schema und WebDAV-Transport-Code mit
+> [`cloud3000/`](../cloud3000/). Was `cloud3003` hinzufügt, sind drei
+> **Betriebs-Entscheidungen**, die in `cloud3000/` bisher nicht so
+> getroffen sind:
+>
+> 1. **Explizite TTL-Räumung auf dem Rendezvous-Speicher.** In
+>    `cloud3000/` liegt das Aufräumen bei den Beteiligten; in
+>    `cloud3003/` räumt der Agent nach `MAX_VERWEIL_3003 = 15 min` hart
+>    nach, damit ein kostenloser E-Mail-Account nicht als Datei-Deponie
+>    vollläuft.
+> 2. **Mount-als-UI als primäres Zugangsmuster.** Der WebDAV-Account
+>    wird im Betriebssystem als Netzlaufwerk eingebunden, der Explorer
+>    oder Finder übernimmt die Rolle, die in `cloud3000/` das Portal
+>    hat. Eine eigene App ist auf Desktop-Systemen optional.
+> 3. **Optionale Quittung (`quittung_<marke>.json`)** als
+>    Fertig-Signal des Clients an den Agent — rückwirkungsfrei zur
+>    `cloud3000/`-Semantik, weil die TTL ohne Quittung ebenfalls greift.
+>
+> Dieser Zweig ist also eher ein **Betriebshandbuch mit kleinen
+> Protokoll-Zusätzen** als eine eigenständige Entwicklungslinie. Der
+> eigene Ordner besteht nur, damit das Mount-UI-Konzept nicht in der
+> Multi-Transport-Diskussion von `cloud3000/` untergeht. Code und
+> Hauptbibliotheken bleiben dieselben.
+>
+> Eine spätere Umbenennung zu `cloud3000/MOUNT-UND-APP.md` ist
+> ausdrücklich offen und wird erwogen, sobald das Konzept an einem
+> echten WebDAV-Account erprobt ist.
+
 ## Was dieser Zweig ist
 
 `cloud3003/` ist ein **zusätzlicher Betriebsmodus** neben `cloud/` und
