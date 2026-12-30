@@ -6,32 +6,48 @@
 >
 > **`cloud3003` ist keine eigenständige Protokoll-Variante.** Es teilt
 > sich Drahtebene, Umschlag-Schema und WebDAV-Transport-Code mit
-> [`cloud3000/`](../cloud3000/). Was `cloud3003` hinzufügt, sind drei
-> **Betriebs-Entscheidungen**, die in `cloud3000/` bisher nicht so
-> getroffen sind:
+> [`cloud3000/`](../cloud3000/). Was `cloud3003` ausmacht, ist nicht ein
+> anderes Protokoll, sondern ein **anderes Produkt-Ziel**:
 >
-> 1. **Explizite TTL-Räumung auf dem Rendezvous-Speicher.** In
->    `cloud3000/` liegt das Aufräumen bei den Beteiligten; in
->    `cloud3003/` räumt der Agent nach `MAX_VERWEIL_3003 = 15 min` hart
->    nach, damit ein kostenloser E-Mail-Account nicht als Datei-Deponie
->    vollläuft.
-> 2. **Mount-als-UI als primäres Zugangsmuster.** Der WebDAV-Account
->    wird im Betriebssystem als Netzlaufwerk eingebunden, der Explorer
->    oder Finder übernimmt die Rolle, die in `cloud3000/` das Portal
->    hat. Eine eigene App ist auf Desktop-Systemen optional.
-> 3. **Optionale Quittung (`quittung_<marke>.json`)** als
->    Fertig-Signal des Clients an den Agent — rückwirkungsfrei zur
->    `cloud3000/`-Semantik, weil die TTL ohne Quittung ebenfalls greift.
+> > *Eine Familien-Cloud, die eine Person ohne Linux- oder Netzwerk-
+> > Kenntnisse in unter zehn Minuten einrichten und danach nie wieder
+> > anfassen muss.*
 >
-> Dieser Zweig ist also eher ein **Betriebshandbuch mit kleinen
-> Protokoll-Zusätzen** als eine eigenständige Entwicklungslinie. Der
-> eigene Ordner besteht nur, damit das Mount-UI-Konzept nicht in der
-> Multi-Transport-Diskussion von `cloud3000/` untergeht. Code und
-> Hauptbibliotheken bleiben dieselben.
+> Diese Zielsetzung führt zu vier konkreten Entscheidungen, die sich
+> von `cloud3000/` unterscheiden:
 >
-> Eine spätere Umbenennung zu `cloud3000/MOUNT-UND-APP.md` ist
-> ausdrücklich offen und wird erwogen, sobald das Konzept an einem
-> echten WebDAV-Account erprobt ist.
+> 1. **Agent mit grafischer Einrichtungs-Oberfläche**, nicht nur
+>    `config.toml` von Hand. Erstlauf startet einen Wizard mit
+>    Hoster-Dropdown, Zugangsdaten-Eingabe, automatischem Mount-Test
+>    und Pairing-Token-Erzeugung für das erste Nutzergerät.
+> 2. **Agent als Hintergrund-Daemon mit Autostart**, auf allen drei
+>    Desktop-Betriebssystemen (systemd auf Linux, launchd auf macOS,
+>    Autostart-Dienst auf Windows). Nach der Einrichtung läuft der
+>    Agent dauerhaft; der Nutzer muss nichts aktiv starten.
+> 3. **Mount-als-UI als primäres Zugangsmuster.** Der WebDAV-Account
+>    wird im Betriebssystem als Netzlaufwerk eingebunden; Explorer,
+>    Finder oder Nautilus übernehmen die Rolle, die in `cloud3000/`
+>    das Portal hat. Die Mount-Einbindung erledigt der Agent-Wizard,
+>    nicht der Nutzer.
+> 4. **Explizite TTL-Räumung** auf dem Rendezvous-Speicher
+>    (`MAX_VERWEIL_3003 = 15 min`), damit ein kostenloser
+>    E-Mail-Account nicht als Datei-Deponie vollläuft. Der Agent räumt
+>    aktiv, nicht die Clients.
+>
+> Ein zusätzlicher kleiner Protokoll-Zusatz
+> (`quittung_<marke>.json` als Fertig-Signal) ist rückwirkungsfrei zu
+> `cloud3000/`, weil die TTL ohnehin greift.
+>
+> Dieser Zweig ist also eher eine **Produkt-Linie mit eigenem
+> UX-Anspruch** als eine eigenständige Entwicklungslinie. Protokoll-
+> Grundlagen, WebDAV-Client-Code, Noise-Modul und Agent-Kern bleiben
+> gemeinsam mit `cloud3000/`. Was hinzukommt, ist die GUI-Schicht,
+> die Mount-Automation und die Autostart-Integration pro
+> Betriebssystem.
+>
+> Eine spätere Umbenennung zu `cloud3000/MOUNT-UND-APP.md` oder eine
+> Verschmelzung der Code-Basen ist ausdrücklich offen und wird erwogen,
+> sobald das Konzept an einem echten WebDAV-Account erprobt ist.
 
 ## Was dieser Zweig ist
 
@@ -296,6 +312,107 @@ gleichzeitig ähnliche Marken erzeugen (praktisch ausgeschlossen bei
   WebDAV-Account sind gleichberechtigt. Berechtigungen prüft der Agent
   anhand des aufrufenden Pubkey im verschlüsselten Payload, falls
   Modus Chiffre genutzt wird.
+
+## Produkt-Ziel: niedrigste mögliche UX-Hürde
+
+Das Zielbild von `cloud3003` ist konkret: **eine Person ohne Linux-,
+Netzwerk- oder Server-Kenntnisse kann die eigene Familien-Cloud in
+unter zehn Minuten einrichten und benutzen.** Die bisherigen AHPT-
+Zweige haben diesen Anspruch nicht; sie richten sich an Nutzer, die
+`config.toml` lesen und FTP bedienen können. `cloud3003` ist der
+Versuch, dieselbe Technik für einen breiteren Nutzerkreis
+anschlussfähig zu machen.
+
+Daraus ergeben sich konkrete Komponenten-Anforderungen, die in den
+anderen Zweigen bisher nicht existieren oder nur rudimentär angelegt
+sind.
+
+### Agent-GUI (Desktop, alle drei OS)
+
+Beim ersten Start öffnet sich ein grafisches Fenster mit einem
+Setup-Assistenten. Die Schritte sind:
+
+1. **Willkommen und Kurzbeschreibung** — ein Absatz Erklärung, was
+   `cloud3003` ist und was im nächsten Schritt passiert.
+2. **Hoster-Wahl** — Dropdown mit vorgetesteten Anbietern (GMX, WEB.DE,
+   freenet, Strato HiDrive, "Anderer Anbieter…"). Die Profile sind im
+   Programm vorverdrahtet, so dass der Nutzer nur E-Mail-Adresse und
+   anwendungsspezifisches Passwort eingibt. Für "Anderer Anbieter"
+   erscheinen Felder für Server-URL und Zugangsdaten.
+3. **Verbindungstest** — der Agent probiert PROPFIND, PUT und DELETE
+   auf dem Zielkonto und zeigt entweder ✓ oder eine verständliche
+   Fehlermeldung mit Lösungsvorschlägen.
+4. **Mount-Angebot** — der Agent fragt, ob er das WebDAV-Konto gleich
+   als Netzlaufwerk einbinden soll. Nach Zustimmung führt er die
+   OS-spezifische Mount-Operation automatisch aus (siehe unten).
+5. **Pairing-Token-Ausgabe** — der Agent zeigt einen QR-Code und einen
+   Text-Token (`ahpt://pair#…`), den der Nutzer an die erste
+   Client-App (Smartphone) weitergibt. Weitere Geräte werden später per
+   zweitem Token eingeladen.
+6. **Autostart-Einrichtung** — der Agent trägt sich im
+   Betriebssystem-Autostart ein, damit er nach dem nächsten Boot
+   automatisch im Hintergrund läuft.
+7. **Fertig** — der Wizard schließt sich, ein Tray- bzw. Menüleisten-
+   Icon zeigt den laufenden Agent und erlaubt Kontextmenü-Aktionen
+   (Status, Protokoll ansehen, Pairing-Token für weiteres Gerät
+   erzeugen, Agent beenden).
+
+### Autostart und Hintergrund-Betrieb (OS-spezifisch)
+
+| Betriebssystem | Autostart-Mechanismus | Hintergrund-Icon |
+|---|---|---|
+| Linux (systemd-basiert) | systemd `--user`-Service, aktiviert per `systemctl --user enable` | Tray-Icon über libappindicator (Ubuntu, Fedora) oder XDG-StatusNotifier |
+| macOS | `launchd` Plist in `~/Library/LaunchAgents/` | Menüleisten-Icon (NSStatusItem) |
+| Windows | Autostart-Eintrag in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` oder Task Scheduler | Tray-Icon (NotifyIcon) |
+
+Der Agent läuft **als Nutzerprozess**, nicht als System-Dienst — das
+spart Administrator-Rechte bei der Installation und passt zum
+Familien-Vertrauensmodell.
+
+### WebDAV-Mount-Automation (OS-spezifisch)
+
+| Betriebssystem | Mount-Werkzeug | Besonderheiten |
+|---|---|---|
+| Linux | `davfs2` oder GVFS (`gio mount`) | GVFS ist in GNOME/KDE voreingestellt und braucht keinen Root; davfs2 ist zuverlässiger, aber verlangt `sudo` beim Mount |
+| macOS | AppleScript-Aufruf von `mount_webdav` oder `tell application "Finder" to mount volume` | funktioniert als Nutzer, Finder zeigt das Volume automatisch |
+| Windows | `net use <Laufwerk>: \\<server>@SSL@DavWWWRoot\<pfad>` (nutzt WebClient-Dienst) | WebClient-Dienst muss laufen; Windows-Explorer zeigt dann das Netzlaufwerk |
+
+Der Agent führt die passende Operation beim Setup aus und dokumentiert
+die Rückgabe. Scheitert der Mount automatisiert, zeigt die GUI eine
+Anleitung, wie der Nutzer ihn von Hand nachträgt (mit kopierbarem
+Befehl).
+
+### Client-App (Mobile)
+
+Die App ist eine angepasste Variante der bestehenden `cloud/`-App und
+unterscheidet sich von ihr in genau zwei Punkten:
+
+1. **Einrichtung über Pairing-Token.** Der Nutzer tippt in der App
+   "Mit Agent verbinden", scannt den QR-Code vom Agent-Wizard, und die
+   App übernimmt automatisch Relay-URL (bei `cloud3003/`: WebDAV-URL),
+   Zugangsdaten und Noise-Schlüsselpaar. Keine manuelle Konfiguration.
+2. **Dateibrowser als Haupt-Oberfläche** (statt der bisherigen
+   Nachrichten-Ansicht). Der Nutzer sieht Ordner und Dateien, tippt,
+   bekommt Lieferungen, kann Fotos hochladen. Push-Benachrichtigung
+   bei neuer Datei vom Agent, wenn erlaubt.
+
+Beide Anpassungen sind inkrementell — der bestehende Noise-IK- und
+Transport-Code bleibt, nur die obere Hälfte der App wird neu
+geschrieben.
+
+### Was das Produkt-Ziel ausdrücklich nicht ist
+
+- **Keine App-Store-Pflicht für den Desktop-Agent.** Die Installation
+  läuft über eine portable Datei (z. B. `.AppImage` auf Linux, `.dmg`
+  auf macOS, `.exe` auf Windows), die vom GitHub-Release-Bereich
+  heruntergeladen wird. Niemand muss ein Konto bei Apple, Microsoft
+  oder Google haben, um `cloud3003` zu benutzen.
+- **Keine Telemetrie, keine Fehler-Phone-Home.** Was lokal passiert,
+  bleibt lokal. Der Agent protokolliert in eine lokale Log-Datei; der
+  Nutzer kann sie bei Bedarf selbst einsehen und einsenden.
+- **Keine Pflicht-Updates.** Der Agent prüft auf Wunsch nach neuen
+  Versionen (opt-in beim Setup); automatisches Hintergrund-Update gibt
+  es nicht.
 
 ## Offene Punkte
 
