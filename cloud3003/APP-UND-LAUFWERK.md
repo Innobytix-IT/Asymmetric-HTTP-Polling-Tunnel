@@ -317,19 +317,154 @@ folgenden Regeln sind verbindlich:
 | Konstante | Wert | Bedeutung |
 |---|---|---|
 | `POLL_ABSTAND_3003` | 5 s | Mindestabstand Agent-PROPFIND auf `ahpt3003/` |
-| `MAX_VERWEIL_3003` | 15 min | TTL jeder Datei im `ahpt3003/`-Ordner |
+| `MAX_VERWEIL_3003` | 15 min **Inaktivitäts-TTL** | Datei wird gelöscht, wenn seit letztem Zugriff (Lesen oder Schreiben) 15 min vergangen sind; läuft der Transfer, läuft die TTL nicht. |
 | `WARTEZEIT_3003` | 10 min | Client wartet höchstens so lange auf Lieferung |
 | `RAEUMUNG_3003` | 5 min | Mindestabstand Agent-Räumungslauf |
+| `GROSSDATEI_SCHWELLE_3003` | 1 MiB Rohdaten | Ab dieser Rohbyte-Grenze wechselt der Agent auf den Großdatei-Modus (siehe Abschnitt "Großdateien") |
+| `GROSSDATEI_STUECK_3003` | 64 MiB Rohdaten | Stückgröße im Großdatei-Modus |
+| `SLIDING_FENSTER_3003` | 8 Stücke | Höchstzahl gleichzeitig auf WebDAV liegender Stücke eines Großdatei-Vorgangs (= max. 512 MiB in Transit) |
+
+Begründung **Inaktivitäts-TTL** statt starrer TTL: Ein Großdatei-Upload
+(5 GB auf einer 50-Mbit/s-Leitung) dauert leicht 15–30 Minuten. Eine
+starre 15-Minuten-Frist ab Vorgangsbeginn würde mitten im Transfer
+greifen. Die TTL zählt deshalb ab dem letzten PUT/GET/DELETE auf die
+Datei. Steht ein Vorgang 15 Minuten vollständig still, gilt er als
+aufgegeben und wird geräumt.
 
 Begründung `MAX_VERWEIL_3003 = 15 min`: deutlich länger als AHPT/1-
-Marken-TTL (120 s), weil der Client eventuell manuell ist (menschen-
-getippte `anfrage_<marke>.json` statt automatischer Client). Trotzdem
+Marken-TTL (120 s), weil Clients auch manuell arbeiten können. Trotzdem
 kurz genug, dass ein freier GMX-Account (1 GB) oder vergleichbare
-Kleinspeicher bei normaler Nutzung niemals vollläuft.
+Kleinspeicher bei normaler Nutzung nicht vollläuft.
 
-Rechenbeispiel: 10 Dateien je 20 MB in Transit = 200 MB belegt. Nach
-15 min alles weg. Selbst bei pausenloser Übertragung belegt `cloud3003`
-also höchstens die in Transit befindlichen Daten, nie darüber hinaus.
+Rechenbeispiel Kleindateien: 10 Lieferungen je 20 MB in Transit = 200 MB
+belegt. Nach 15 min Inaktivität alles weg.
+
+Rechenbeispiel Großdatei: 5 GB in 64-MiB-Stücken = 80 Stücke; davon max.
+`SLIDING_FENSTER_3003 = 8` gleichzeitig = 512 MiB Spitzenbelegung. Auf
+einem 1-GB-Konto noch unter 50 % Füllung, auch während des Transfers.
+
+## Großdateien (ab ca. 1 MiB bis in den Gigabyte-Bereich)
+
+Dieser Abschnitt beschreibt den Transfer von Dateien, deren Größe über
+`GROSSDATEI_SCHWELLE_3003` liegt. Er ist der zweite Sonderfall neben
+dem AHPT/1-konformen Standardfall für kleine Antworten.
+
+### Warum ein zweites Verfahren nötig ist
+
+AHPT/1 §4.4 stückelt in 48-KiB-Base64-Nutzlasten innerhalb von
+JSON-Umschlägen (siehe [`AHPT-1-Spec.md` §4.4.2](../AHPT-1-Spec.md)).
+Für kleine Antworten (bis zur 8-MiB-Gesamtgrenze der Spec) ist das
+richtig dimensioniert. Für eine 5-GB-Lieferung wäre es ungeeignet:
+
+- 5 GB roh × 4/3 Base64-Overhead = 6,67 GB in JSON-Strings
+- Bei 48 KiB pro Stück ergeben sich über 100.000 Stücke
+- JSON-Parsing eines 5-GB-Antwort-Baums würde Mobilgeräte überfordern
+- Ein 1-GB-Freemail-Account könnte den ganzen Transfer gar nicht halten
+
+Für solche Dateien führt `cloud3003` daher — als ausdrückliche,
+protokollfremde Erweiterung gegenüber AHPT/1 — ein zweites
+Übertragungs-Verfahren ein.
+
+### Dateischema für Großdateien
+
+```
+/<WebDAV-Root>/ahpt3003/
+    anfrage_<marke>.json             ← AHPT/1-Umschlag, wie gewohnt
+    lieferung_<marke>.json           ← Manifest-Datei (siehe unten)
+    lieferung_<marke>_<teil>_<disk>.bin  ← reine Binärstücke, kein JSON-Umschlag
+    quittung_<marke>.json            ← wie gewohnt; trägt zusätzlich teil-Nummer bei Großdateien
+```
+
+Die **Manifest-Datei** `lieferung_<marke>.json` ist ein AHPT/1-Umschlag
+mit erweiterter Nutzlast:
+
+```json
+{
+  "v": 1,
+  "marke": "a2b4...",
+  "teil": 0,
+  "teile": 80,
+  "krypto": "keine",
+  "nutzlast": {
+    "gefunden": true,
+    "titel": "backup-2026-12.tar.gz",
+    "quelle": "dokumente/backup",
+    "inhalt_typ": "application/octet-stream",
+    "inhalt": "",
+    "stuecke_binaer": [
+      { "teil": 0, "datei": "lieferung_a2b4..._0_3f1a.bin", "bytes": 67108864 },
+      { "teil": 1, "datei": "lieferung_a2b4..._1_8d02.bin", "bytes": 67108864 }
+    ],
+    "bytes_gesamt": 5368709120,
+    "sha256_gesamt": "e3b0c4..."
+  }
+}
+```
+
+Unterschiede zur AHPT/1-Verzeichnisdatei (§4.4.1):
+
+1. Feld `stuecke_binaer` statt `stuecke` — markiert das abweichende
+   Format eindeutig.
+2. `inhalt_typ` darf einen MIME-Typ tragen (hier
+   `application/octet-stream`), nicht nur `"text"` oder `"base64"`.
+3. Neues Feld `sha256_gesamt` zur Integritätsprüfung über die
+   rekombinierte Datei. Im Großdatei-Modus **MUSS** der Client diesen
+   Hash nach dem Zusammensetzen prüfen.
+4. Die referenzierten Stück-Dateien sind **`.bin`**, nicht `.json`, und
+   enthalten den Rohblock **ohne** Umschlag und **ohne** Base64.
+
+Die `disk`-Hex-Komponente der Stück-Namen wird wie in AHPT/1 §4.4.4
+berechnet (`sha256(marke || "|" || teil)` → erste 4 Hex).
+
+### Sliding-Window-Protokoll
+
+Der Agent hält höchstens `SLIDING_FENSTER_3003 = 8` Stücke gleichzeitig
+auf dem WebDAV-Speicher. Ablauf:
+
+1. Agent erzeugt das Manifest mit allen `teile` Einträgen und lädt es
+   hoch (zuerst das Manifest, damit der Client die Gesamtsicht hat).
+2. Agent lädt Stücke `0..7` hoch.
+3. Client beginnt mit Herunterladen von Stück `0`, sobald es sichtbar
+   ist.
+4. Nach erfolgreichem Download schreibt der Client eine Quittungs-Datei
+   `quittung_<marke>_<teil>.json` (mit `teil=0`).
+5. Agent sieht die Quittung, löscht Stück `0` und lädt Stück `8` nach.
+6. Wiederholung bis `teile - 1`.
+7. Nach dem letzten Stück und seiner Quittung: Agent löscht Manifest
+   und Vorgangs-Reste, Client prüft `sha256_gesamt`.
+
+Nebeneffekt des Sliding-Windows: der Client kann mit dem Download
+beginnen, sobald Stück `0` sichtbar ist — nicht erst nach Ende des
+Komplett-Uploads. Bei einem 5-GB-Transfer über 20 Mbit/s spart das die
+15–30 Minuten Wartezeit, die ein einteiliger Upload verursachen würde.
+
+### Verschlüsselung im Großdatei-Modus (optional, AHPT/2)
+
+Im Chiffre-Modus wird jedes Binärstück **vor** dem Upload mit einer
+AEAD-Chiffre (AES-GCM oder ChaCha20-Poly1305) aus einem aus der
+Noise-Sitzung abgeleiteten Schlüssel verschlüsselt. Nonce pro Stück
+ist die `teil`-Nummer, codiert gemäß der Chiffre-Konvention. Der
+`sha256_gesamt` bezieht sich auf die Klartext-Datei.
+
+Dieser Modus kommt frühestens mit AHPT/2 (Noise IK normativ) in die
+Spec. Für den Start bleibt der Großdatei-Modus im Klartext-Modus
+nutzbar — mit allen in dieser Datei bereits genannten Einschränkungen
+(Hoster sieht Inhalte, Klartext nur für Lesevorgänge).
+
+### Mount-Nutzbarkeit bei Großdateien
+
+Der OS-Mount **kann Großdateien nicht sinnvoll transportieren**:
+
+- Windows-WebClient: hartes 32-Bit-Limit bei ~4 GiB, zusätzliches
+  Default-Limit 50 MB.
+- macOS Finder und Linux GVFS: oft Timeout bei großen Single-PUTs.
+
+Daraus folgt eine harte Regel: **Großdatei-Vorgänge gehen ausschließlich
+über die App bzw. das CLI**, nicht über einen OS-Mount. Der Mount kann
+die Manifest-Datei sichtbar machen (Hinweis "Transfer läuft"), die
+Binärstücke sollte er gar nicht erst anzeigen (siehe
+Agent-Robustheits-Regel §…: strikte Namensprüfung, `.bin`-Stücke
+ignoriert der Explorer-Blick damit weitgehend ohnehin).
 
 ## Konkurrenz zwischen Clients
 
@@ -458,9 +593,12 @@ AHPT-Nachrichten fehldeuten darf:
 Daraus folgen zwei verbindliche Regeln:
 
 1. **Strikte Namensprüfung beim PROPFIND.** Der Agent **MUSS** jede
-   Datei im `ahpt3003/`-Ordner ignorieren, deren Name nicht exakt auf
-   `^(anfrage|lieferung|quittung)_[0-9a-f]{32}(_[0-9]+_[0-9a-f]{4})?\.json$`
-   passt.
+   Datei im `ahpt3003/`-Ordner ignorieren, deren Name nicht einem der
+   folgenden Muster entspricht:
+   - `^(anfrage|lieferung|quittung)_[0-9a-f]{32}\.json$` — Standard-Umschläge
+   - `^lieferung_[0-9a-f]{32}_[0-9]+_[0-9a-f]{4}\.json$` — AHPT/1-Stücke
+   - `^lieferung_[0-9a-f]{32}_[0-9]+_[0-9a-f]{4}\.bin$` — Großdatei-Binärstücke (§Großdateien)
+   - `^quittung_[0-9a-f]{32}_[0-9]+\.json$` — Stück-Quittung im Sliding-Window
 2. **Atomare Schreibreihenfolge für Lieferungen.** Der Agent **MUSS**
    Lieferungen zunächst unter einem `.tmp`-Namen (z. B.
    `lieferung_<marke>.json.tmp`) schreiben und erst nach vollständigem
@@ -544,6 +682,19 @@ Zwei protokoll-nahe Erweiterungen gegenüber AHPT/1 sind spezifisch für
    Das ist keine Erweiterung gegenüber AHPT/1, sondern eine
    Konkretisierung der dort bereits vorgesehenen Grenzen auf das
    Client-Identitätsmodell von `cloud3000/`-/`cloud3003/`.
+3. **Großdatei-Modus mit Binärstücken, Manifest und Sliding-Window**
+   (siehe Abschnitt "Großdateien"). Dies ist eine **echte Abweichung**
+   von AHPT/1 §4.4.2 und wird nur innerhalb von `cloud3003/`
+   verwendet. Begründung: der Base64-in-JSON-Modus skaliert nicht auf
+   Gigabyte-Transfers. Der Modus wird ausschließlich oberhalb von
+   `GROSSDATEI_SCHWELLE_3003 = 1 MiB` eingesetzt; kleine Antworten
+   bleiben AHPT/1-konform. Diese Trennung ist absichtlich: die
+   AHPT/1-Konformität des Standardfalls bleibt erhalten, der
+   Großdatei-Modus ist eine klar benannte Produkt-Erweiterung.
+4. **Inaktivitäts-TTL statt starrer TTL** (§Lifecycle). AHPT/1-Vermittler
+   räumen nach `MARKE_TTL` ab Vorgangsstart; `cloud3003` zählt die TTL
+   ab dem letzten Zugriff, damit langlaufende Großdatei-Transfers nicht
+   mittendrin abgebrochen werden.
 
 Beide Erweiterungen sind rückwirkungsfrei zur AHPT/1-Spec: sie finden in
 einem eigenen Dateinamensraum (`ahpt3003/`) statt und verwenden keine
