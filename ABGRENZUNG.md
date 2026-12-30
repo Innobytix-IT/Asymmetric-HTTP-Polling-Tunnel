@@ -205,6 +205,40 @@ Diese Kombination ist das, was AHPT in der Vergleichsmatrix allein macht.
 - Sie sind Bausteine; AHPT ist ein fertiges Protokoll mit klaren Semantik-Vorgaben.
 - Sie lassen sich auf einem gewöhnlichen Webspace mit nur statischen Dateien und kurzlaufenden PHP-Requests nicht einsetzen; AHPT ist bewusst Polling-basiert, weil der Vermittler zustandslos ist.
 
+## 11. Was der Vermittler sieht — und was nicht
+
+AHPT ist kein "deine Daten bleiben ausschließlich bei dir"-Protokoll. Die Nutzlast fließt durch den Vermittler (den Webspace, das WebDAV-Konto, den PHP-Relay). Der Unterschied zu einer Cloud-Fernzugriffs-Lösung liegt nicht darin, **dass** ein Dritter beteiligt ist, sondern darin, **was** er sehen kann.
+
+**Was der Vermittler in jedem Fall sieht** (unvermeidbar, auch mit Noise IK):
+
+- Dass überhaupt eine Verbindung läuft (PUT/GET-Zugriffe auf dem Rendezvous-Pfad).
+- Dateinamen des Austauschs (`anfrage_<zufallshex>.json`, `antwort_<zufallshex>.json`).
+- Dateigrößen und Zeitstempel.
+- Die IP-Adressen beider Seiten (Agent und Client) bei jedem Zugriff.
+- Aus Zeitstempel und Größe ableitbare Verkehrsmuster (Anwesenheit, Nutzungstakt, Lastspitzen).
+
+**Was der Vermittler bei einer AHPT/1-Rohnutzlast sieht** (ohne zusätzliche Verschlüsselungsschicht):
+
+- Den vollständigen Klartext-Inhalt jeder Anfrage und Antwort.
+- Welche Dienste gerufen wurden, welche Zustände abgefragt wurden.
+- Die Namen der Entitäten, Aliase und Parameter.
+
+**Was der Vermittler bei einer AHPT/1-Nutzlast mit Noise-IK-Schicht nicht mehr sieht** (wie z.B. in der Home-Assistant-Integration oder `cloud3000`):
+
+- Den Inhalt der Anfragen und Antworten.
+- Welche Entitäten, Dienste, Aliase existieren.
+- Welche Werte geschaltet oder abgerufen wurden.
+- Pubkeys, Nonces und Session-Details (nur die Rahmen-Bytes sind sichtbar).
+
+**Faire Einordnung im Vergleich:**
+
+- **Nabu Casa, Cloudflare Tunnel, ngrok:** Betreiber terminiert TLS und sieht Inhalt **und** Metadaten.
+- **AHPT/1 Rohnutzlast über WebDAV:** Hoster sieht Inhalt **und** Metadaten (deshalb nur für nicht-sensible Nutzlasten; der Hoster steht dennoch nicht auf AHPT spezialisiert).
+- **AHPT/1 + Noise IK (Standard in HA-Integration und `cloud3000`):** Hoster sieht **nur** Metadaten. Inhalt bleibt beim Nutzer.
+- **WireGuard, Tailscale:** vergleichbares Metadaten-Niveau wie AHPT+Noise IK; die Metadaten sehen UDP-Zwischenstationen statt WebDAV-Logs.
+
+Wer bereit ist, einem E-Mail-Anbieter mit seinen E-Mails zu vertrauen, kann ihm auch mit AHPT-Metadaten vertrauen — es ist dieselbe Metadaten-Ebene. Wer das nicht möchte, wählt einen eigenen Webspace statt eines Gratis-Postfachs; die Metadaten liegen dann beim eigenen Hoster.
+
 ## Zusammenfassende Tabelle
 
 | Lösung                 | Öffentliche IP **am Heim-Gerät** | Dauerhaft lauschender Dienst-Port **am Heim-Gerät** | Spezialisierter Fremd-Dienst   | Monatliche Mindestkosten |
@@ -234,7 +268,7 @@ Damit diese Abgrenzung nicht als Werbung gelesen wird, fünf Punkte, bei denen A
 
 - **Keine Mobile-App auf Produktionsreife.** Die Android-APK ist 0.x. iOS fehlt.
 - **Kein Delta-Sync, kein Streaming, keine Echtzeit-Collaboration.** Für Fotos ja, für Video-Calls nein.
-- **Noch keine End-zu-End-Verschlüsselung in `v=1`.** Nutzlast liegt klar auf dem Webspace. AHPT/2 (Noise IK) ist spezifiziert geplant, aber noch nicht normativ.
+- **Noise-IK-Schicht ist optional, nicht in AHPT/1 selbst vorgeschrieben.** Rohe AHPT/1-Nutzlasten liegen klar auf dem Webspace; die Noise-IK-Schicht wird in Referenz-Implementierungen (`cloud3000`, Home-Assistant-Integration) **oben drauf** gelegt. Ein AHPT/1-Deployment ohne diese Schicht muss das offen benennen.
 - **Nur eine Referenz-Implementierung.** Bis die zweite (Go) steht, lebt das Protokoll vom Python-Code.
 - **Durchsatz ca. 18 Mbit/s netto.** Nextcloud direkt schlägt das um Faktor 5–10.
 
@@ -242,4 +276,4 @@ Diese Punkte sind der Grund, warum die Nische präzise umrissen sein muss und AH
 
 ---
 
-*Ende Abgrenzung, Fassung 1.3 (Freigabefassung) vom 29.12.2026.*
+*Ende Abgrenzung, Fassung 1.4 vom 30.12.2026 (§11 "Was der Vermittler sieht" ergänzt, Noise-IK-Position geschärft).*
