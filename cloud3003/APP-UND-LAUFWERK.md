@@ -58,9 +58,9 @@
 `cloud3000/`. Er baut auf der gleichen Protokoll-Grundlage (AHPT/1
 gemäß [`AHPT-1-Spec.md`](../AHPT-1-Spec.md)) auf, nutzt aber ein anderes
 Zugangsmuster: **der WebDAV-Speicher eines gewöhnlichen E-Mail-Kontos
-wird als Netzlaufwerk eingebunden, und die Konversation zwischen Agent
-und Client läuft über Marker-Dateien in diesem Laufwerk** — nicht über
-`relay.php` auf einem Webspace.
+wird als Rendezvous-Speicher genutzt, und die Konversation zwischen
+Agent und Client läuft über Marker-Dateien in diesem Speicher** —
+nicht über `relay.php` auf einem Webspace.
 
 Die primäre Client-Komponente ist eine kleine App bzw. Mini-App, die
 WebDAV direkt spricht und auf allen drei Desktop-Systemen wie auf iOS
@@ -702,7 +702,7 @@ leistet, macht in `cloud3003` ein `PUT anfrage_<marke>.json`. Was
 `?action=antwort` macht, ist ein `PUT lieferung_<marke>.json`. Die
 semantischen Rollen sind identisch.
 
-Zwei protokoll-nahe Erweiterungen gegenüber AHPT/1 sind spezifisch für
+Vier protokoll-nahe Erweiterungen gegenüber AHPT/1 sind spezifisch für
 `cloud3003`:
 
 1. **`quittung_<marke>.json`** als Löschsignal des Clients an den Agent.
