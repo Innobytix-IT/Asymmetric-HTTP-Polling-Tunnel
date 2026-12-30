@@ -59,6 +59,18 @@ Bedrohungsmodell — `cloud/` etwa dreht das Modell von `kern/` bewusst um
 zwischen den Ordnern importiert; jeder Ordner ist eine eigenständige
 Kopie, die sich unabhängig weiterentwickeln darf.
 
+## Nutzungen in eigenen Repos
+
+Manche Anwendungen von AHPT leben nicht in diesem Repo, sondern in
+eigenen, weil sie dort ihrer Zielplattform entsprechen müssen (HACS,
+App-Store, eigene Release-Zyklen). Diese Repos benutzen AHPT/1
+unverändert und veröffentlichen keine eigene Protokoll-Variante.
+
+| Repo | Nutzungsart | Stand |
+|---|---|---|
+| [`homeassistant-ahpt`](https://github.com/Innobytix-IT/homeassistant-ahpt) | HACS-Integration: Fernzugriff auf Home Assistant ohne Nabu-Casa-Abo, ohne Port-Weiterleitung, ohne VPN. Spricht AHPT/1 über WebDAV und nutzt die Noise-IK-Kryptografie aus [`cloud/krypto.py`](cloud/krypto.py) unverändert. | Scoping-Entwurf, noch kein Code |
+| [`Ilija-OS`](https://github.com/Innobytix-IT/Ilija-OS) | Betriebssystem-Projekt, das AHPT als `vendor/`-Komponente einbindet. | laufendes Projekt |
+
 ## Womit anfangen
 
 - **Das Protokoll in seiner verbindlichen Fassung:**
@@ -72,6 +84,9 @@ Kopie, die sich unabhängig weiterentwickeln darf.
 - **Ohne PHP-Webspace auskommen — oder den Ausfall eines Vermittlers
   überstehen:** [`cloud3000/README.md`](cloud3000/README.md), mit Messungen
   gegen einen echten WebDAV-Speicher.
+- **Home Assistant von außen erreichbar machen, ohne Nabu-Casa-Abo:**
+  [`homeassistant-ahpt`](https://github.com/Innobytix-IT/homeassistant-ahpt)
+  (eigenes Repo, als HACS-Integration geplant).
 - **Vor dem ersten produktiven Einsatz, in jedem Ordner:** die jeweilige
   `SICHERHEIT.md` — was hält, was wackelt, was ausdrücklich nicht
   geschützt ist.
