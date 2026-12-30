@@ -360,3 +360,26 @@ Diese Einordnung wird hier bewusst geleistet, damit die Spezifikation
 nicht in dem Ruf steht, Vorarbeiten zu übergehen. Wer eine weitere
 Vorarbeit kennt, die hier fehlt, wird um Hinweis gebeten (Issue im
 Repository oder direkter Kontakt).
+
+## Die Werkstatt hinter AHPT
+
+AHPT entstand am 02. September 2026 als Antwort auf ein klares
+Alltagsproblem: Fernzugriff auf Dienste zuhause, wenn der eigene
+Anschluss hinter CG-NAT liegt und kein kommerzieller Tunnel-Anbieter
+in die Hand genommen werden soll. Die Entwurfsdatei des ersten Tages,
+`Zukunftsmusik.txt`, enthielt bereits die komplette Roadmap, die in
+dieser Spec und der ersten Referenz-Implementierung umgesetzt ist:
+Ende-zu-Ende-Verschlüsselung, blockweises Chunking, Handler-Plugins
+mit Pfad-Whitelist, die Latenzanalyse 1,5-3 Sekunden Round-Trip und
+sogar den Namensvorschlag „AsymTunnel", aus dem AHPT wurde.
+
+AHPT ist nicht das erste Protokoll derselben Werkstatt. Bereits ab
+dem 19. Juli 2026 existierte OWLP (Code-Name Eulennetzwerk), ein
+anderes Protokoll für einen anderen Anwendungsfall, in dem dieselben
+Entwurfs-Entscheidungen bereits getragen hatten: ein transport-
+agnostisches Interface, eine druckbare nummerierte Spezifikation,
+AGPL-3.0, kein zentraler Punkt, dessen Abschaltung das Netz tötet.
+AHPT ist ein eigenständiges Projekt für einen anderen Problembereich
+und eine andere Zeit; dass einige Entwurfs-Entscheidungen hier so
+schnell gefunden werden konnten, erklärt sich daraus, dass die
+Werkstatt sie an anderer Stelle bereits erprobt hatte.
