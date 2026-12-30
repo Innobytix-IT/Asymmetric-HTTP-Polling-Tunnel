@@ -68,7 +68,7 @@ unverändert und veröffentlichen keine eigene Protokoll-Variante.
 
 | Repo | Nutzungsart | Stand |
 |---|---|---|
-| [`homeassistant-ahpt`](https://github.com/Innobytix-IT/homeassistant-ahpt) | HACS-Integration: Fernzugriff auf Home Assistant ohne Nabu-Casa-Abo, ohne Port-Weiterleitung, ohne VPN. Spricht AHPT/1 über WebDAV und nutzt die Noise-IK-Kryptografie aus [`cloud/krypto.py`](cloud/krypto.py) unverändert. | Scoping-Entwurf, noch kein Code |
+| [`homeassistant-ahpt`](https://github.com/Innobytix-IT/homeassistant-ahpt) | HACS-Integration: Fernzugriff auf Home Assistant ohne Nabu-Casa-Abo, ohne Port-Weiterleitung, ohne VPN. Spricht AHPT/1 über WebDAV und nutzt die Noise-IK-Kryptografie aus [`cloud/krypto.py`](cloud/krypto.py) unverändert. | [v0.1.0](https://github.com/Innobytix-IT/homeassistant-ahpt/releases/tag/v0.1.0) (Phase 1: Zustandsabfrage im Klartext), weitere Phasen folgen |
 | [`Ilija-OS`](https://github.com/Innobytix-IT/Ilija-OS) | Betriebssystem-Projekt, das AHPT als `vendor/`-Komponente einbindet. | laufendes Projekt |
 
 ## Womit anfangen
