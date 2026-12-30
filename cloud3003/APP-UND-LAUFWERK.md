@@ -24,11 +24,14 @@
 >    Desktop-Betriebssystemen (systemd auf Linux, launchd auf macOS,
 >    Autostart-Dienst auf Windows). Nach der Einrichtung läuft der
 >    Agent dauerhaft; der Nutzer muss nichts aktiv starten.
-> 3. **Mount-als-UI als primäres Zugangsmuster.** Der WebDAV-Account
->    wird im Betriebssystem als Netzlaufwerk eingebunden; Explorer,
->    Finder oder Nautilus übernehmen die Rolle, die in `cloud3000/`
->    das Portal hat. Die Mount-Einbindung erledigt der Agent-Wizard,
->    nicht der Nutzer.
+> 3. **App bzw. Mini-App als primärer Client**, auf allen drei Desktop-
+>    Betriebssystemen und mobil. Die App spricht WebDAV direkt (kein
+>    OS-Mount nötig) und zeigt eine Datei-Oberfläche. Ein OS-Laufwerks-
+>    Mount wird vom Agent-Wizard **zusätzlich** angeboten, als Bonus
+>    für den schnellen Blick ins Transit-Verzeichnis; für den eigentlichen
+>    Datentransfer (insbesondere Großdateien, siehe unten) ist die App
+>    der zuverlässige Weg, weil OS-Mounts Betriebssystem-abhängige
+>    Grenzen haben (siehe Abschnitt "Zum Explorer-Mount-Problem").
 > 4. **Explizite TTL-Räumung** auf dem Rendezvous-Speicher
 >    (`MAX_VERWEIL_3003 = 15 min`), damit ein kostenloser
 >    E-Mail-Account nicht als Datei-Deponie vollläuft. Der Agent räumt
@@ -59,11 +62,14 @@ wird als Netzlaufwerk eingebunden, und die Konversation zwischen Agent
 und Client läuft über Marker-Dateien in diesem Laufwerk** — nicht über
 `relay.php` auf einem Webspace.
 
-Dadurch entfällt für Nutzer auf Desktop-Systemen die Pflicht, eine
-eigene App zu installieren: der Explorer, Finder oder Nautilus übernimmt
-die Rolle des Clients. Auf Mobilgeräten übernimmt eine angepasste
-Variante der bestehenden App die gleiche Rolle, weil iOS und Android mit
-WebDAV-Mounts weniger gut umgehen können als Desktop-Systeme.
+Die primäre Client-Komponente ist eine kleine App bzw. Mini-App, die
+WebDAV direkt spricht und auf allen drei Desktop-Systemen wie auf iOS
+und Android läuft. Zusätzlich — als Bonus und Sichtprüfungs-Hilfe —
+bietet der Agent-Wizard an, den WebDAV-Account als Netzlaufwerk im
+Betriebssystem einzubinden, so dass ein Nutzer das Transit-Verzeichnis
+auch im Explorer, Finder oder Nautilus betrachten kann. Für den
+eigentlichen Transfer ist aber die App der zuverlässige Weg (siehe
+Abschnitt "Zum Explorer-Mount-Problem" für die Gründe).
 
 Der WebDAV-Speicher bleibt in `cloud3003` ausschließlich **Durchgangs-
 Puffer**. Dateien liegen dort nur so lange, bis sie zugestellt und
@@ -317,7 +323,7 @@ folgenden Regeln sind verbindlich:
 | Konstante | Wert | Bedeutung |
 |---|---|---|
 | `POLL_ABSTAND_3003` | 5 s | Mindestabstand Agent-PROPFIND auf `ahpt3003/` |
-| `MAX_VERWEIL_3003` | 15 min **Inaktivitäts-TTL** | Datei wird gelöscht, wenn seit letztem Zugriff (Lesen oder Schreiben) 15 min vergangen sind; läuft der Transfer, läuft die TTL nicht. |
+| `MAX_VERWEIL_3003` | 15 min **Inaktivitäts-TTL** | Vorgang wird geräumt, wenn seit dem letzten vom Agenten **beobachteten** Fortschritt 15 min vergangen sind (siehe Begründung unten). |
 | `WARTEZEIT_3003` | 10 min | Client wartet höchstens so lange auf Lieferung |
 | `RAEUMUNG_3003` | 5 min | Mindestabstand Agent-Räumungslauf |
 | `GROSSDATEI_SCHWELLE_3003` | 1 MiB Rohdaten | Ab dieser Rohbyte-Grenze wechselt der Agent auf den Großdatei-Modus (siehe Abschnitt "Großdateien") |
@@ -327,9 +333,25 @@ folgenden Regeln sind verbindlich:
 Begründung **Inaktivitäts-TTL** statt starrer TTL: Ein Großdatei-Upload
 (5 GB auf einer 50-Mbit/s-Leitung) dauert leicht 15–30 Minuten. Eine
 starre 15-Minuten-Frist ab Vorgangsbeginn würde mitten im Transfer
-greifen. Die TTL zählt deshalb ab dem letzten PUT/GET/DELETE auf die
-Datei. Steht ein Vorgang 15 Minuten vollständig still, gilt er als
-aufgegeben und wird geräumt.
+greifen.
+
+**Was der Agent als Fortschritt werten darf:**
+Ein normaler WebDAV-Server (GMX, freenet) aktualisiert die
+`getlastmodified`-Zeit einer Datei bei einem `GET` **nicht** — der
+Agent kann also per PROPFIND nicht sehen, wann der Client zuletzt ein
+Stück heruntergeladen hat. Die Inaktivitäts-TTL zählt deshalb je
+Vorgang ab dem späteren von zwei Zeitpunkten, die der Agent direkt
+beobachten kann:
+
+1. dem letzten eigenen PUT (ein vom Agenten hochgeladenes Stück oder
+   eine Manifest-Aktualisierung), oder
+2. dem Eintreffen der letzten `quittung_<marke>_<teil>.json` des
+   Clients (vom Agent im PROPFIND sichtbar).
+
+Steht beides 15 Minuten still, gilt der Vorgang als aufgegeben und
+wird geräumt. Reine Client-GETs ohne anschließende Quittung reichen
+nicht — der Client **MUSS** periodisch Quittungen schreiben, damit
+der Vorgang lebendig bleibt.
 
 Begründung `MAX_VERWEIL_3003 = 15 min`: deutlich länger als AHPT/1-
 Marken-TTL (120 s), weil Clients auch manuell arbeiten können. Trotzdem
@@ -342,6 +364,16 @@ belegt. Nach 15 min Inaktivität alles weg.
 Rechenbeispiel Großdatei: 5 GB in 64-MiB-Stücken = 80 Stücke; davon max.
 `SLIDING_FENSTER_3003 = 8` gleichzeitig = 512 MiB Spitzenbelegung. Auf
 einem 1-GB-Konto noch unter 50 % Füllung, auch während des Transfers.
+
+**Obergrenze im aktuellen Entwurf:** Der Großdatei-Modus übernimmt das
+AHPT/1-Feld `teile` mit seiner Obergrenze `MAX_TEILE = 256` (Spec §8).
+Bei `GROSSDATEI_STUECK_3003 = 64 MiB` ergibt das eine Dateigröße von
+**16 GiB pro Vorgang** (`256 × 64 MiB`). Für die meisten Haushalts-
+Anwendungen (Foto-Sammlungen, Jahres-Backups kleinerer Systeme) reicht
+das. Eine spätere Anhebung des `teile`-Limits speziell für den
+Großdatei-Modus ist konzeptionell möglich (etwa `MAX_TEILE_3003 = 1024`
+= 64 GiB oder `2048` = 128 GiB); sie wird hier bewusst nicht normiert,
+weil 16 GiB derzeit die ehrlich zugesagte Obergrenze ist.
 
 ## Großdateien (ab ca. 1 MiB bis in den Gigabyte-Bereich)
 
@@ -461,10 +493,11 @@ Der OS-Mount **kann Großdateien nicht sinnvoll transportieren**:
 
 Daraus folgt eine harte Regel: **Großdatei-Vorgänge gehen ausschließlich
 über die App bzw. das CLI**, nicht über einen OS-Mount. Der Mount kann
-die Manifest-Datei sichtbar machen (Hinweis "Transfer läuft"), die
-Binärstücke sollte er gar nicht erst anzeigen (siehe
-Agent-Robustheits-Regel §…: strikte Namensprüfung, `.bin`-Stücke
-ignoriert der Explorer-Blick damit weitgehend ohnehin).
+die Manifest-Datei sichtbar machen (Hinweis "Transfer läuft"); die
+Binärstücke erscheinen als `.bin`-Dateien, die im Explorer sichtbar,
+aber nicht sinnvoll anklickbar sind (siehe Abschnitt "Robustheits-Regeln
+für den Agent": die strikte Namensprüfung sorgt agent-seitig dafür, dass
+nichts verwechselt wird).
 
 ## Konkurrenz zwischen Clients
 
@@ -696,9 +729,16 @@ Zwei protokoll-nahe Erweiterungen gegenüber AHPT/1 sind spezifisch für
    ab dem letzten Zugriff, damit langlaufende Großdatei-Transfers nicht
    mittendrin abgebrochen werden.
 
-Beide Erweiterungen sind rückwirkungsfrei zur AHPT/1-Spec: sie finden in
-einem eigenen Dateinamensraum (`ahpt3003/`) statt und verwenden keine
-`action=…`-Werte des AHPT/1-Vermittlers.
+Diese vier Erweiterungen sind **rückwirkungsfrei zur AHPT/1-Spec**: sie
+finden in einem eigenen Dateinamensraum (`ahpt3003/`) statt, verwenden
+keine `action=…`-Werte eines AHPT/1-Vermittlers und beeinflussen weder
+die Umschlag-Struktur (§4.1) noch die Konformitätskriterien (§12) der
+Spezifikation. Ein AHPT/1-Vermittler muss `cloud3003` nicht
+unterstützen; ein `cloud3003`-Agent wird gegen eine AHPT/1-Testsuite
+auf dem Standardfall (Kleindateien, keine Quittungen, starre TTL) nicht
+getestet, weil er dort nicht spielt — AHPT/1-Vermittler und
+`cloud3003`-WebDAV-Transport sind zwei verschiedene Deployment-Welten,
+die sich nur die Drahtebene der Umschläge teilen.
 
 ---
 
