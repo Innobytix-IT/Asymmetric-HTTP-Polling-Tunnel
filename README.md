@@ -21,18 +21,31 @@ Ausführen (PHP-Aufrufe) ist scharf gedeckelt. Die Herleitung dazu steht in
 Idee, Namensgebung und Referenzumsetzung: Manuel Person, InnoBytix-IT.
 Wie es dazu kam: [`GESCHICHTE.md`](GESCHICHTE.md).
 
-## Protokoll
+## Protokoll: AHPT/1 und das cloud-Profil
 
-Die normative Fassung des AHPT/1-Protokolls ist
-**[`AHPT-1-Spec.md`](AHPT-1-Spec.md)** (Freigabefassung 1.0.1 vom
-29.12.2026, extern gegengeprüft). Der Vergleich mit anderen Lösungen
-(Nextcloud, ngrok, WireGuard, Tailscale, WebDAV u. a.) steht in
-**[`ABGRENZUNG.md`](ABGRENZUNG.md)**.
+AHPT ist eine **Protokollfamilie**, kein einzelnes Protokoll. Wichtig ist
+die Unterscheidung, weil die Profile verschiedene Eigenschaften und
+Bedrohungsmodelle haben:
 
-Die Ordner [`kern/`](kern/), [`cloud/`](cloud/) und
-[`cloud3000/`](cloud3000/) enthalten Referenz-Implementierungen und
-Aufsätze; sie folgen dieser Spec. Die älteren `PROTOKOLL.md`-Dateien in
-diesen Ordnern bleiben als Entwicklungshistorie erhalten.
+* **AHPT/1** — das generische, öffentliche Kernprotokoll: PHP-Vermittler,
+  Klartext, lesend, unauthentifizierter Besucher, gedeckelte Nachrichtengröße.
+  Normativ beschrieben in **[`AHPT-1-Spec.md`](AHPT-1-Spec.md)**, umgesetzt in
+  [`kern/`](kern/).
+* **cloud-Profil** (auch *AHPT/2*) — dieselbe Grundidee (asymmetrisches
+  Polling über einen Briefkasten), aber mit **Noise-IK-Ende-zu-Ende-
+  Verschlüsselung**, authentifiziertem Client (Pubkey-Whitelist), Lesen **und**
+  Schreiben und beliebig großen Dateien. Umgesetzt in [`cloud/`](cloud/) und
+  [`cloud3000/`](cloud3000/) (letzteres transport-agnostisch, u. a. über
+  WebDAV ohne eigenen Code auf dem Vermittler).
+
+Die AHPT-1-Spec (Fassung 1.0.1 vom 29.12.2026) wurde in mehreren Durchgängen
+am selben Tag erarbeitet und mit einem KI-Modell (Google Gemini, drei
+Durchgänge) gegengelesen. Ein **unabhängiges menschliches Security-Audit gab
+es nicht.** Der Vergleich mit anderen Lösungen (Nextcloud, ngrok, WireGuard,
+Tailscale, WebDAV u. a.) steht in **[`ABGRENZUNG.md`](ABGRENZUNG.md)**.
+
+Die älteren `PROTOKOLL.md`-Dateien in den Ordnern bleiben als
+Entwicklungshistorie erhalten.
 
 ---
 
@@ -63,12 +76,12 @@ Kopie, die sich unabhängig weiterentwickeln darf.
 
 Manche Anwendungen von AHPT leben nicht in diesem Repo, sondern in
 eigenen, weil sie dort ihrer Zielplattform entsprechen müssen (HACS,
-App-Store, eigene Release-Zyklen). Diese Repos benutzen AHPT/1
-unverändert und veröffentlichen keine eigene Protokoll-Variante.
+App-Store, eigene Release-Zyklen). Sie veröffentlichen keine eigene
+Protokoll-Variante, sondern nutzen ein bestehendes Profil.
 
 | Repo | Nutzungsart | Stand |
 |---|---|---|
-| [`homeassistant-ahpt`](https://github.com/Innobytix-IT/homeassistant-ahpt) | HACS-Integration: Fernzugriff auf Home Assistant ohne Nabu-Casa-Abo, ohne Port-Weiterleitung, ohne VPN. Spricht AHPT/1 über WebDAV und nutzt die Noise-IK-Kryptografie aus [`cloud/krypto.py`](cloud/krypto.py) unverändert. | [v0.1.0](https://github.com/Innobytix-IT/homeassistant-ahpt/releases/tag/v0.1.0) (Phase 1: Zustandsabfrage im Klartext), weitere Phasen folgen |
+| [`ha-ahpt`](https://github.com/Innobytix-IT/ha-ahpt) | HACS-Integration + Android-App: Fernzugriff auf Home Assistant ohne Nabu-Casa-Abo, ohne Port-Weiterleitung, ohne VPN. Nutzt das **cloud-Profil** (Noise IK über WebDAV), nicht AHPT/1. | frühe Testphase, Lesen + Schalten + Noise + App |
 | [`Ilija-OS`](https://github.com/Innobytix-IT/Ilija-OS) | Betriebssystem-Projekt, das AHPT als `vendor/`-Komponente einbindet. | laufendes Projekt |
 
 ## Womit anfangen
@@ -85,8 +98,8 @@ unverändert und veröffentlichen keine eigene Protokoll-Variante.
   überstehen:** [`cloud3000/README.md`](cloud3000/README.md), mit Messungen
   gegen einen echten WebDAV-Speicher.
 - **Home Assistant von außen erreichbar machen, ohne Nabu-Casa-Abo:**
-  [`homeassistant-ahpt`](https://github.com/Innobytix-IT/homeassistant-ahpt)
-  (eigenes Repo, als HACS-Integration geplant).
+  [`ha-ahpt`](https://github.com/Innobytix-IT/ha-ahpt)
+  (eigenes Repo, HACS-Integration + Android-App, frühe Testphase).
 - **Vor dem ersten produktiven Einsatz, in jedem Ordner:** die jeweilige
   `SICHERHEIT.md` — was hält, was wackelt, was ausdrücklich nicht
   geschützt ist.
@@ -99,15 +112,19 @@ Seiten** gleichermaßen:
 
 - den **Server** (Agent/Heimserver),
 - den **Client** (Kommandozeile, Portal und die Android-App) und
-- den **Übertragungsweg als solchen** — den Vermittler (`relay.php`)
+- den **Code des Übertragungswegs** — den Vermittler (`relay.php`)
   samt dem gesamten Transportcode (Rahmung, Polling,
   Noise-Verschlüsselung).
 
 Keine dieser Seiten steht unter einer freizügigeren Lizenz; App und
-Client sind ausdrücklich eingeschlossen, der Übertragungsweg ebenso.
+Client sind ausdrücklich eingeschlossen, der Transportcode ebenso.
 Wer eine geänderte Fassung über ein Netzwerk anbietet, muss den
 Quelltext auch dieser geänderten Fassung offenlegen — das gilt gerade für
 einen Vermittlungsdienst wie diesen ausdrücklich.
+
+Die AGPL bindet nur **diesen Code**, nicht das Protokoll selbst: Das
+AHPT-Protokoll darf frei nachimplementiert werden (siehe die CC-BY-Ausnahme
+für die Spezifikation unten), auch unter einer anderen Lizenz.
 
 **Ausnahme für die Protokoll-Dokumente:** Die Spezifikation
 [`AHPT-1-Spec.md`](AHPT-1-Spec.md) und das Vergleichsdokument

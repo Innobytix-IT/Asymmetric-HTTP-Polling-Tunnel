@@ -1,6 +1,6 @@
 # AHPT/1 — Asymmetrischer HTTP-Polling-Tunnel, Fassung 1
 
-**Status:** Freigabefassung. Eine Implementierung produktiv (`Innobytix-IT/Ilija-OS`, Komponente `vendor/ahpt`); eine zweite Implementierung in Arbeit (siehe `GO-AGENT-PLAN.md`).
+**Status:** Freigabefassung (mehrere Pruefdurchgaenge am 29.12.2026, gegengelesen mit einem KI-Modell; kein unabhaengiges menschliches Audit). Eine Implementierung produktiv (`Innobytix-IT/Ilija-OS`, Komponente `vendor/ahpt`); das cloud-Profil zusaetzlich in `Innobytix-IT/ha-ahpt` (Home-Assistant-Integration, fruehe Testphase).
 **Dokumentfassung:** 1.0.1.
 **Freigabedatum:** 29.12.2026 (1.0); 29.12.2026 (1.0.1, nur redaktionell).
 **Autor:** Manuel Person, InnoBytix-IT. Kontakt über das Projekt-Repository.
